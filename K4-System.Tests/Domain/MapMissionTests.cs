@@ -38,6 +38,26 @@ public class MapMissionTests
 
 	// ---------------------------------------------------------------- reading the map
 
+	[Theory]
+	[InlineData("de_dust2", "de_dust2", true)]
+	[InlineData("de_dust2", "de_dust", false)]
+	[InlineData("aim_*", "aim_redline", true)]
+	[InlineData("aim_*", "aim_", true)]
+	[InlineData("aim_*", "de_aim_x", false)]
+	[InlineData("*_hez2", "awp_lego_hez2", true)]
+	[InlineData("*_hez2", "awp_hez2_x", false)]
+	[InlineData("de_d?st2", "de_dust2", true)]
+	[InlineData("de_d?st2", "de_dst2", false)]
+	[InlineData("AIM_*", "aim_Redline", true)]
+	[InlineData("  aim_*  ", "aim_redline", true)]
+	[InlineData("*", "", true)]
+	[InlineData("", "", true)]
+	[InlineData("", "de_dust2", false)]
+	[InlineData("de.dust2", "de_dust2", false)]
+	[InlineData(@"de\dust", @"de\dust", true)]
+	public void Map_patterns_match_like_wildcards(string pattern, string map, bool matches)
+		=> Assert.Equal(matches, MapAbilities.MapMatches(pattern, map));
+
 	[Fact]
 	public void A_bomb_map_with_buying_allows_everything_but_hostages()
 	{

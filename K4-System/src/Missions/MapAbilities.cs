@@ -1,6 +1,5 @@
 namespace K4System.Missions;
 
-using System.Text.RegularExpressions;
 using K4System.Config;
 
 /// <summary>What K4 read from the running map and server. Gathered on the game thread by MapReader.</summary>
@@ -164,7 +163,32 @@ public sealed record MapAbilities(bool Rounds, bool Teams, bool Bomb, bool Hosta
 	/// <summary>Map name patterns: * matches any text, ? one character. Case does not matter.</summary>
 	internal static bool MapMatches(string pattern, string mapName)
 	{
-		string regex = "^" + Regex.Escape(pattern.Trim()).Replace(@"\*", ".*", StringComparison.Ordinal).Replace(@"\?", ".", StringComparison.Ordinal) + "$";
-		return Regex.IsMatch(mapName, regex, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+		// No Regex: its first use JIT-compiles the regex engine on the game thread.
+		ReadOnlySpan<char> p = pattern.AsSpan().Trim();
+		int pi = 0, ni = 0, starP = -1, starN = 0;
+		while (ni < mapName.Length)
+		{
+			if (pi < p.Length && p[pi] == '*')
+			{
+				starP = pi++;
+				starN = ni;
+			}
+			else if (pi < p.Length && (p[pi] == '?' || char.ToLowerInvariant(p[pi]) == char.ToLowerInvariant(mapName[ni])))
+			{
+				pi++;
+				ni++;
+			}
+			else if (starP >= 0)
+			{
+				pi = starP + 1;
+				ni = ++starN;
+			}
+			else
+				return false;
+		}
+
+		while (pi < p.Length && p[pi] == '*')
+			pi++;
+		return pi == p.Length;
 	}
 }
