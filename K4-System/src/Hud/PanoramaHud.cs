@@ -1075,10 +1075,10 @@ internal sealed class PanoramaHud
 			long total = 0, done = 0;
 			if (SeasonClock.TryParse(current, out _))
 			{
-				total = (long)(SeasonClock.EndsUtc(current, seasons.Zone) - SeasonClock.StartsUtc(current, seasons.Zone)).TotalSeconds;
-				done = total - (long)SeasonClock.Left(current, DateTime.UtcNow, seasons.Zone).TotalSeconds;
+				total = (long)(SeasonClock.EndsUtc(current, seasons.Zone, seasons.Length) - SeasonClock.StartsUtc(current, seasons.Zone)).TotalSeconds;
+				done = total - (long)SeasonClock.Left(current, DateTime.UtcNow, seasons.Zone, seasons.Length).TotalSeconds;
 			}
-			season = new SeasonClockView(Text(player, "hud.season-card", SeasonClock.Name(current, language)),
+			season = new SeasonClockView(Text(player, "hud.season-card", SeasonClock.Name(current, language, seasons.Length)),
 				Text(player, "hud.season-left", seasons.TimeLeft(player.Controller, current)), done, total);
 		}
 
@@ -1375,7 +1375,7 @@ internal sealed class PanoramaHud
 			// while there is something to work toward.
 			.Where(item => !item.Done && item.Progress > 0)
 			.Select(item => ((Achievements.AchievementDefinition, int, bool)?)item).FirstOrDefault();
-		bool seasonEnding = seasons?.Current is string season && SeasonClock.EndsSoon(season, DateTime.UtcNow, seasons.Zone);
+		bool seasonEnding = seasons?.Current is string season && SeasonClock.EndsSoon(season, DateTime.UtcNow, seasons.Zone, seasons.Length);
 
 		List<NextKind> cards = PickNext(incoming is not null, swap, showcase, near is not null, seasonEnding);
 		pen.Gone("k4-h-next", cards.Count == 0);
@@ -1743,7 +1743,7 @@ internal sealed class PanoramaHud
 		{
 			int count = finishedSeasons?.Count ?? 0;
 			state.Season = Math.Clamp(state.Season, 0, count);
-			pen.Var(view, "season", state.Season == 0 ? SeasonClock.Name(current, language) : SeasonClock.Name(finishedSeasons![state.Season - 1], language));
+			pen.Var(view, "season", state.Season == 0 ? SeasonClock.Name(current, language, seasons.Length) : SeasonClock.Name(finishedSeasons![state.Season - 1], language, seasons.Length));
 			pen.Var(view, "status", state.Season == 0
 				? Text(player, "hud.season-live", seasons.TimeLeft(player.Controller, current))
 				: Text(player, "hud.season-final"));
@@ -2368,7 +2368,7 @@ internal sealed class PanoramaHud
 			SeasonResult result = profile.Seasons[i];
 			RankDefinition final = ranks!.Ladder.FindByName(result.Rank) ?? ranks.Ladder.ResolveIgnoringPermissions(result.Points);
 			SetEmblem(pen, $"{slot}-icon", final);
-			pen.Var(slot, "season", SeasonClock.Name(result.Season, language));
+			pen.Var(slot, "season", SeasonClock.Name(result.Season, language, seasons?.Length ?? default));
 			pen.Var(slot, "pos", Place(result.Placement));
 		}
 	}

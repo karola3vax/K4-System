@@ -1040,7 +1040,7 @@ internal sealed class K4Commands(
 
 		if (seasons is not null && profile.Seasons is [SeasonResult last, ..])
 		{
-			chat.TellLine(reader, "profile.season", Seasons.SeasonClock.Name(last.Season, reader.GetLanguage()),
+			chat.TellLine(reader, "profile.season", Seasons.SeasonClock.Name(last.Season, reader.GetLanguage(), seasons.Length),
 				last.Rank, last.Points, last.Placement, last.Players);
 		}
 	}
@@ -1059,7 +1059,7 @@ internal sealed class K4Commands(
 		System.Globalization.CultureInfo language = player is null
 			? System.Globalization.CultureInfo.CurrentUICulture
 			: player.GetLanguage();
-		info.ReplyToCommand(chat.Prefixed("season.current", Seasons.SeasonClock.Name(current, language), seasons.TimeLeft(player, current)));
+		info.ReplyToCommand(chat.Prefixed("season.current", Seasons.SeasonClock.Name(current, language, seasons.Length), seasons.TimeLeft(player, current)));
 	}
 
 	private void OnSeasonAdmin(CCSPlayerController? player, CommandInfo info)

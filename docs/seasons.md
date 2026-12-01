@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md)
 
-A season is one month. On the 1st of each month at midnight (in `missions.timezone`), everyone's points go back to `ranks.start-points` and the race starts again. Before that, each player's final points, rank and position are kept, so nothing is lost: players see their past seasons on their [profile](profiles.md), and the Top tab can switch to any finished season's final standings.
+By default a season is one month. On the 1st of each month at midnight (in `missions.timezone`), everyone's points go back to `ranks.start-points` and the race starts again. The length and what a season end resets can be changed, see [Season length and resets](#season-length-and-resets). Before that, each player's final points, rank and position are kept, so nothing is lost: players see their past seasons on their [profile](profiles.md), and the Top tab can switch to any finished season's final standings.
 
 Seasons are on by default from 7.0 (`modules.seasons`). They need the ranks module.
 
@@ -18,9 +18,39 @@ Updating never resets anyone. The month you install 7.0 in is the first season, 
 | Rank, back to the starting rank | Missions, the mission streak |
 | Rank reward claims, so rewards can be earned again | Weapon kills and the achievements shown on profiles |
 
+That is the default, `"reset": "points"`. With `"reset": "all"`, stats, playtime and weapon kills move to the left column too: they are saved for the season, then start from zero.
+
 In the last 3 days of a season, players are told when it ends as they join. When it ends, everyone online gets a chat line and, with the panel, a pop-up. `!season` shows the current season and how long is left.
 
 Rank rewards can be earned again in every season, so a reward's server command runs again when a player reaches that rank again. Use commands that are safe to run twice, such as giving a VIP flag that already exists.
+
+## Season length and resets
+
+```jsonc
+"seasons": {
+  "length-days": 0,
+  "start-date": "",
+  "reset": "points"
+}
+```
+
+| Setting | What it does |
+| --- | --- |
+| `length-days` | `0` (the default): a calendar month, from the 1st. Any other number, 1 to 365: each season runs that many days |
+| `start-date` | With `length-days`: the day seasons count from, such as `"2026-12-15"`. Seasons then start on that day and every `length-days` days before and after it. Empty: each season runs `length-days` days from the day it started |
+| `reset` | `"points"` (the default): points, ranks and rank reward claims start over. `"all"`: stats, playtime and weapon kills start over too |
+
+Examples:
+
+- `"length-days": 7, "start-date": "2026-12-07"`: weekly seasons from Monday to Sunday.
+- `"length-days": 14, "start-date": "2026-12-15"`: two-week seasons from the 15th. If today is the 10th, the current season ends on the 15th and the first two-week season starts then.
+- `"length-days": 90`: three-month seasons, counted from the day the current season started.
+
+Changing the length takes effect for the season that is running: it ends on the first new boundary after the day it started (or right away, if that day has passed). A season that runs by days is named by its start date ("15 Dec 2026"), a monthly one by its month ("December 2026").
+
+With `"reset": "all"`, each player's stats, playtime and weapon kills are saved for the season before they go back to zero, in `k4seasonstats` (every `k4stats` and `k4times` column) and `k4seasonweapons`. Achievements, missions and the mission streak are kept in both modes. Achievements are never unlocked twice, so their rewards are not paid again.
+
+Use the same `seasons` settings on every server sharing a database.
 
 ## Commands
 
@@ -30,7 +60,7 @@ css_k4_season        the same, for admins and the server console
 css_k4_season end    ends the season now and starts a new one today (@k4system/admin)
 ```
 
-A season ended early with `css_k4_season end` still ends on the 1st of the next month, so the monthly rhythm stays. Only one season can start per day.
+A season ended early with `css_k4_season end` still ends on the 1st of the next month (or, with `length-days`, on the next boundary: `length-days` after today without a `start-date`), so the rhythm stays. Only one season can start per day.
 
 ## Several servers on one database
 
@@ -58,6 +88,8 @@ UPDATE `k4seasonstate` SET `season` = '2026-11-01' WHERE `id` = 1;
 ```
 
 Replace `2026-11-01` with the season you want back (its start date; `!season` and the Top tab show the month). Points earned after the reset are lost by this. Rank reward claims are not restored; rewards are earned again as players reach their ranks.
+
+With `"reset": "all"`, the season's stats and playtime are in `k4seasonstats` and its weapon kills in `k4seasonweapons`. To put them back as well, copy that season's rows over `k4stats`, `k4times` and `k4weaponkills` the same way, column by column.
 
 ## Tables
 

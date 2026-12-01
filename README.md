@@ -29,7 +29,7 @@ K4-System adds a rank ladder to your Counter-Strike 2 server. Players earn point
 - **Ranks.** The default ladder follows CS2's matchmaking ranks, and the rank shows as a CS2 icon on the scoreboard.
 - **Missions.** Three daily missions and one weekly mission that fit the current map, with a bonus for a streak of days.
 - **Achievements.** 21 long-term goals with one-time rewards.
-- **Seasons.** Points start over on the 1st of each month. Final results are kept.
+- **Seasons.** Points start over on the 1st of each month, or every number of days you choose, and stats too if you like. Final results are kept.
 - **Duels.** A kill race for points with a rule: any kill, no-scope, Zeus, knife, Scout or headshot.
 - **Bounties and points events.** A long kill streak puts a bounty on a player, and points events can be scheduled, such as double points on weekend evenings, or started by an admin.
 - **A clickable in-game menu** for all of this, with tabs for Home, Missions, Achievements, Leaderboard, Duels and Profile. It's optional and uses a free Workshop addon.
@@ -82,7 +82,7 @@ Players type `!k4` to see what they can do. For the clickable menu, add Workshop
 | [Commands and permissions](docs/commands.md) | Player commands, admin commands, permissions |
 | [Missions](docs/missions.md) | How missions work, every mission type, map rules, the weekly mission |
 | [Achievements](docs/achievements.md) | Long-term goals with one-time rewards, the achievement list, your own achievements |
-| [Seasons](docs/seasons.md) | Monthly point resets, past season results, ending a season early, undoing a reset |
+| [Seasons](docs/seasons.md) | Monthly or custom-length seasons, what a season end resets, past season results, ending a season early, undoing a reset |
 | [Profiles](docs/profiles.md) | Player profiles, favorite weapon, choosing achievements to show |
 | [Panel guide](panorama/README.md) | Setting up the clickable in-game menu and the Workshop addon |
 | [Common problems](docs/troubleshooting.md) | What to check when something does not work |

@@ -9,7 +9,7 @@ using K4System.Storage;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// Monthly seasons. The database holds the current season; when its month is over, one server saves everyone, then
+/// Seasons, monthly or every seasons.length-days days. The database holds the current season; when its month is over, one server saves everyone, then
 /// ends it in one transaction (final points kept in k4seasons, all points back to the start). Every server notices
 /// the new season on its next check and resets its online players in memory. Points captured in an older season are
 /// never written over the reset (see <see cref="SqlPlayerStore.SaveAsync"/>). Game thread only, except the database work.
@@ -37,13 +37,16 @@ internal sealed class SeasonService(
 
 	public TimeZoneInfo Zone => zone;
 
+	/// <summary>How long a season runs (seasons.length-days and start-date).</summary>
+	public SeasonLength Length => config.Seasons.Length;
+
 	/// <summary>Reads (or writes, on the very first start) the stored season. Starting never ends a season.</summary>
 	public void Start(Task storageReady)
 	{
 		background.Run(async () =>
 		{
 			await storageReady;
-			string season = await store.EnsureSeasonAsync(SeasonClock.MonthlyId(DateTime.UtcNow, zone));
+			string season = await store.EnsureSeasonAsync(SeasonClock.CurrentId(DateTime.UtcNow, zone, Length));
 			gameThread.Post(() => Adopt(season, announce: false));
 		}, "Reading the current season");
 	}
@@ -55,9 +58,9 @@ internal sealed class SeasonService(
 			return;
 
 		DateTime now = DateTime.UtcNow;
-		if (SeasonClock.IsOver(current, now, zone))
+		if (SeasonClock.IsOver(current, now, zone, Length))
 		{
-			End(current, SeasonClock.MonthlyId(now, zone), "the month ended");
+			End(current, SeasonClock.CurrentId(now, zone, Length, current), Length.IsMonthly ? "the month ended" : "its days ran out");
 			return;
 		}
 
@@ -104,9 +107,12 @@ internal sealed class SeasonService(
 				if (!await saved)
 					logger.LogWarning("Some players could not be saved before season {Season} ended; their final points may be a few minutes old.", from);
 
-				bool ended = await store.EndSeasonAsync(from, to, config.Ranks.StartPoints, ranks.Ladder.None.Name);
+				bool ended = await store.EndSeasonAsync(from, to, config.Ranks.StartPoints, ranks.Ladder.None.Name, config.Seasons.ResetsStats);
 				if (ended)
-					logger.LogInformation("Season {Season} ended ({Reason}). Season {Next} started and all points are back to {Start}.", from, why, to, config.Ranks.StartPoints);
+				{
+					logger.LogInformation("Season {Season} ended ({Reason}). Season {Next} started and all points are back to {Start}{Stats}.", from, why, to, config.Ranks.StartPoints,
+						config.Seasons.ResetsStats ? "; stats, playtime and weapon kills are back to zero (the old ones are in k4seasonstats)" : "");
+				}
 
 				string season = await store.GetSeasonAsync() ?? to;
 				gameThread.Post(() => Adopt(season, announce: true));
@@ -131,7 +137,7 @@ internal sealed class SeasonService(
 
 		foreach (K4Player player in players.ValidHumans)
 		{
-			string name = SeasonClock.Name(season, player.Controller.GetLanguage());
+			string name = SeasonClock.Name(season, player.Controller.GetLanguage(), Length);
 			chat.Tell(player.Controller, "season.started", name, config.Ranks.StartPoints);
 			hud.Hud?.Toast(player, new Toast(chat.For(player.Controller, "hud.toast.season"), chat.For(player.Controller, "hud.toast.season-text", name),
 				"", "ic-trophy", ToastColor.Gold, ToastLength.Long));
@@ -162,6 +168,12 @@ internal sealed class SeasonService(
 		player.Rank.Points = config.Ranks.StartPoints;
 		player.Rank.RoundPoints = 0;
 		player.Rank.RoundReasons.Clear();
+		if (config.Seasons.ResetsStats)
+		{
+			player.Stats?.Reset();
+			player.Playtime?.Reset(DateTime.UtcNow);
+			player.Profile?.ResetKills();
+		}
 		if (player.IsValid)
 			ranks.RefreshRank(player, announce: false, allowRewards: false);
 	}
@@ -172,10 +184,10 @@ internal sealed class SeasonService(
 	/// <summary>Reminds a joining player in the season's last days.</summary>
 	public void Greet(K4Player player)
 	{
-		if (Current is not string current || !SeasonClock.EndsSoon(current, DateTime.UtcNow, zone) || !player.IsValid)
+		if (Current is not string current || !SeasonClock.EndsSoon(current, DateTime.UtcNow, zone, Length) || !player.IsValid)
 			return;
 
-		string name = SeasonClock.Name(current, player.Controller.GetLanguage());
+		string name = SeasonClock.Name(current, player.Controller.GetLanguage(), Length);
 		string left = TimeLeft(player.Controller, current);
 		chat.Tell(player.Controller, "season.ending", name, left);
 
@@ -186,6 +198,6 @@ internal sealed class SeasonService(
 
 	/// <summary>"2d, 4h" until the season ends, with the reader's unit names.</summary>
 	public string TimeLeft(CounterStrikeSharp.API.Core.CCSPlayerController? reader, string season)
-		=> PlaytimeCounters.Format((int)Math.Min(SeasonClock.Left(season, DateTime.UtcNow, zone).TotalSeconds, int.MaxValue),
+		=> PlaytimeCounters.Format((int)Math.Min(SeasonClock.Left(season, DateTime.UtcNow, zone, Length).TotalSeconds, int.MaxValue),
 			unit => chat.For(reader, $"unit.{unit}"), 2);
 }

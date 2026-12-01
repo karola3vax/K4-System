@@ -61,6 +61,42 @@ public class ConfigTests
 	}
 
 	[Fact]
+	public void Season_settings_default_to_the_monthly_points_reset()
+	{
+		PluginConfig config = new();
+		ConfigValidator.ValidateAndNormalize(config);
+
+		Assert.True(config.Seasons.Length.IsMonthly);
+		Assert.Null(config.Seasons.Length.Anchor);
+		Assert.False(config.Seasons.ResetsStats);
+	}
+
+	[Fact]
+	public void Season_settings_are_read_and_mistakes_reported()
+	{
+		PluginConfig config = new();
+		config.Seasons.LengthDays = 14;
+		config.Seasons.StartDate = " 2026-12-15 ";
+		config.Seasons.Reset = "ALL";
+		ConfigValidator.ValidateAndNormalize(config);
+
+		Assert.Equal(new K4System.Seasons.SeasonLength(14, new DateOnly(2026, 12, 15)), config.Seasons.Length);
+		Assert.True(config.Seasons.ResetsStats);
+
+		PluginConfig wrong = new();
+		wrong.Seasons.LengthDays = 900;
+		wrong.Seasons.StartDate = "15.12.2026";
+		wrong.Seasons.Reset = "stats";
+		List<string> warnings = ConfigValidator.ValidateAndNormalize(wrong);
+
+		Assert.True(wrong.Seasons.Length.IsMonthly);
+		Assert.False(wrong.Seasons.ResetsStats);
+		Assert.Contains(warnings, warning => warning.Contains("seasons.length-days must be"));
+		Assert.Contains(warnings, warning => warning.Contains("'15.12.2026' is not a date"));
+		Assert.Contains(warnings, warning => warning.Contains("seasons.reset 'stats' is invalid"));
+	}
+
+	[Fact]
 	public void Anti_farm_values_are_kept_in_range()
 	{
 		PluginConfig config = new();

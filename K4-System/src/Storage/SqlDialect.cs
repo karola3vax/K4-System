@@ -24,6 +24,8 @@ internal sealed record TableNames(string Prefix, string LevelRanks)
 	public string WeaponKills => $"{Prefix}k4weaponkills";
 	public string Profiles => $"{Prefix}k4profiles";
 	public string Settings => $"{Prefix}k4settings";
+	public string SeasonStats => $"{Prefix}k4seasonstats";
+	public string SeasonWeapons => $"{Prefix}k4seasonweapons";
 }
 
 /// <summary>
@@ -67,6 +69,9 @@ internal abstract class SqlDialect
 	public abstract string LevelRanksOlderThanDays { get; }
 
 	public abstract IEnumerable<string> CreateTables(TableNames tables);
+
+	/// <summary>The counter columns of k4seasonstats: every k4stats column, then every k4times column (the names do not overlap).</summary>
+	public static IReadOnlyList<string> SeasonCounterColumns { get; } = [.. Players.StatColumns.Names, .. Players.PlaytimeColumns.Names];
 
 	public abstract string CreateLevelRanksTable(string table);
 
@@ -228,6 +233,23 @@ internal sealed class MySqlDialect(string connectionString, string databaseName)
 			`steam_id` VARCHAR(32) COLLATE 'utf8mb4_unicode_ci' PRIMARY KEY NOT NULL,
 			`toasts` INT NOT NULL DEFAULT 1,
 			`point_messages` INT NOT NULL DEFAULT 1
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";
+
+		// With seasons.reset "all": each player's stats and playtime as a season ended, before they start over.
+		string seasonCounters = string.Join(",\n", SeasonCounterColumns.Select(column => $"\t\t\t`{column}` INT NOT NULL DEFAULT 0"));
+		yield return $@"CREATE TABLE IF NOT EXISTS `{tables.SeasonStats}` (
+			`season` CHAR(10) COLLATE 'utf8mb4_unicode_ci' NOT NULL,
+			`steam_id` VARCHAR(32) COLLATE 'utf8mb4_unicode_ci' NOT NULL,
+{seasonCounters},
+			PRIMARY KEY (`season`, `steam_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";
+
+		yield return $@"CREATE TABLE IF NOT EXISTS `{tables.SeasonWeapons}` (
+			`season` CHAR(10) COLLATE 'utf8mb4_unicode_ci' NOT NULL,
+			`steam_id` VARCHAR(32) COLLATE 'utf8mb4_unicode_ci' NOT NULL,
+			`weapon` VARCHAR(64) COLLATE 'utf8mb4_unicode_ci' NOT NULL,
+			`kills` INT NOT NULL DEFAULT 0,
+			PRIMARY KEY (`season`, `steam_id`, `weapon`)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";
 	}
 
@@ -438,6 +460,22 @@ internal sealed class SqliteDialect(string filePath) : SqlDialect
 			`steam_id` TEXT PRIMARY KEY NOT NULL,
 			`toasts` INTEGER NOT NULL DEFAULT 1,
 			`point_messages` INTEGER NOT NULL DEFAULT 1
+		);";
+
+		string seasonCounters = string.Join(",\n", SeasonCounterColumns.Select(column => $"\t\t\t`{column}` INTEGER NOT NULL DEFAULT 0"));
+		yield return $@"CREATE TABLE IF NOT EXISTS `{tables.SeasonStats}` (
+			`season` TEXT NOT NULL,
+			`steam_id` TEXT NOT NULL,
+{seasonCounters},
+			PRIMARY KEY (`season`, `steam_id`)
+		);";
+
+		yield return $@"CREATE TABLE IF NOT EXISTS `{tables.SeasonWeapons}` (
+			`season` TEXT NOT NULL,
+			`steam_id` TEXT NOT NULL,
+			`weapon` TEXT NOT NULL,
+			`kills` INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (`season`, `steam_id`, `weapon`)
 		);";
 	}
 

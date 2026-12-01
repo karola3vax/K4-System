@@ -71,4 +71,44 @@ public class SeasonClockTests
 		Assert.Equal(new DateTime(2026, 9, 6, 4, 0, 0, DateTimeKind.Utc), SeasonClock.StartsUtc("2026-09-06", zone));
 		Assert.Equal(SeasonClock.EndsUtc("2026-08-01", zone), SeasonClock.StartsUtc("2026-09-01", zone));
 	}
+
+	private sealed record LengthCase(string Name, string TimeZone, int LengthDays, string? Anchor, string Season, DateTime NowUtc,
+		bool ExpectedOver, DateTime ExpectedEndsUtc, string ExpectedCurrent);
+
+	// Eval: every case in Evals/season-lengths.json. Length 0 must behave exactly like the monthly seasons before 8.2.
+	[Fact]
+	public void Season_lengths_follow_the_eval_cases()
+	{
+		List<LengthCase> cases = TestData.LoadEvalList<LengthCase>("season-lengths.json");
+		Assert.True(cases.Count >= 10);
+
+		foreach (LengthCase item in cases)
+		{
+			TimeZoneInfo zone = MissionRules.ResolveTimeZone(item.TimeZone).Item1;
+			DateTime now = DateTime.SpecifyKind(item.NowUtc.ToUniversalTime(), DateTimeKind.Utc);
+			SeasonLength length = new(item.LengthDays, MissionRules.ParseDay(item.Anchor));
+
+			Assert.True(item.ExpectedOver == SeasonClock.IsOver(item.Season, now, zone, length), $"{item.Name}: over");
+			Assert.True(item.ExpectedEndsUtc.ToUniversalTime() == SeasonClock.EndsUtc(item.Season, zone, length), $"{item.Name}: ends {SeasonClock.EndsUtc(item.Season, zone, length):O}");
+			string current = SeasonClock.CurrentId(now, zone, length, item.Season);
+			Assert.True(item.ExpectedCurrent == current, $"{item.Name}: current {current}");
+		}
+	}
+
+	[Fact]
+	public void Monthly_length_is_the_old_clock()
+	{
+		TimeZoneInfo zone = MissionRules.ResolveTimeZone("Europe/Istanbul").Item1;
+		DateTime now = new(2026, 11, 14, 22, 30, 0, DateTimeKind.Utc);
+		foreach (string season in new[] { "2026-11-01", "2026-11-15", "2026-02-01" })
+			Assert.Equal(SeasonClock.EndsUtc(season, zone), SeasonClock.EndsUtc(season, zone, SeasonLength.Monthly));
+		Assert.Equal(SeasonClock.MonthlyId(now, zone), SeasonClock.CurrentId(now, zone, SeasonLength.Monthly, "2026-10-01"));
+	}
+
+	[Theory]
+	[InlineData("2026-12-01", 0, "December 2026")]
+	[InlineData("2026-12-01", 14, "1 Dec 2026")]
+	[InlineData("2026-12-15", 14, "15 Dec 2026")]
+	public void Day_seasons_are_named_by_their_start(string season, int days, string expected)
+		=> Assert.Equal(expected, SeasonClock.Name(season, CultureInfo.GetCultureInfo("en"), new SeasonLength(days)));
 }

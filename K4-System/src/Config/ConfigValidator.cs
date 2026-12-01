@@ -37,7 +37,7 @@ internal static partial class ConfigValidator
 	{
 		if (config.Storage?.MySql is null || config.Storage.LevelRanks is null || config.Modules is null || config.Tracking is null ||
 			config.Ranks?.DynamicDeathPoints is null || config.Ranks.TeamBalance is null || config.Ranks.PlaytimeReward is null ||
-			config.Points?.Overrides is null || config.AntiFarm is null || config.Events?.Schedule is null || config.Missions?.Rewards is null || config.Bounty is null || config.Duels is null || config.Panorama is null || config.Scoreboard?.CustomIcons is null ||
+			config.Points?.Overrides is null || config.AntiFarm is null || config.Events?.Schedule is null || config.Missions?.Rewards is null || config.Seasons is null || config.Bounty is null || config.Duels is null || config.Panorama is null || config.Scoreboard?.CustomIcons is null ||
 			config.Tags?.TopPlacement is null || config.Tags.Admins is null || config.Messages is null || config.Commands is null)
 			throw new InvalidDataException("A section of k4-system.jsonc is missing or null. Delete the file to get a fresh one.");
 
@@ -257,6 +257,8 @@ internal static partial class ConfigValidator
 			config.Modules.Seasons = false;
 		}
 
+		NormalizeSeasons(config.Seasons, warnings);
+
 		if (!float.IsFinite(ranks.PlaytimeReward.EveryMinutes) || ranks.PlaytimeReward.EveryMinutes < 0)
 			ranks.PlaytimeReward.EveryMinutes = 0;
 		// Far beyond any real interval, and safe for TimeSpan; a huge value used to throw on every timer tick.
@@ -285,6 +287,40 @@ internal static partial class ConfigValidator
 		NormalizeDuelTypes(duels, warnings);
 
 		return warnings;
+	}
+
+	// A year: longer seasons are better as a manual css_k4_season end.
+	internal const int MaxSeasonDays = 365;
+
+	private static void NormalizeSeasons(SeasonSettings seasons, List<string> warnings)
+	{
+		if (seasons.LengthDays is < 0 or > MaxSeasonDays)
+		{
+			warnings.Add($"seasons.length-days must be 0 (a calendar month) to {MaxSeasonDays}. Seasons are monthly.");
+			seasons.LengthDays = 0;
+		}
+
+		DateOnly? anchor = null;
+		string start = seasons.StartDate?.Trim() ?? "";
+		if (start.Length > 0)
+		{
+			if (K4System.Missions.MissionRules.ParseDay(start) is DateOnly day)
+				anchor = day;
+			else
+				warnings.Add($"seasons.start-date '{seasons.StartDate}' is not a date like \"2026-12-15\". Seasons count from the current season's start.");
+			if (seasons.LengthDays == 0)
+				warnings.Add("seasons.start-date is only used with seasons.length-days; monthly seasons always start on the 1st.");
+		}
+		seasons.StartDate = start;
+
+		string reset = seasons.Reset?.Trim().ToLowerInvariant() ?? "";
+		if (reset is not (SeasonSettings.ResetPoints or SeasonSettings.ResetAll))
+		{
+			warnings.Add($"seasons.reset '{seasons.Reset}' is invalid. Use \"points\" or \"all\". Using points.");
+			reset = SeasonSettings.ResetPoints;
+		}
+		seasons.Reset = reset;
+		seasons.Length = new K4System.Seasons.SeasonLength(seasons.LengthDays, seasons.LengthDays > 0 ? anchor : null);
 	}
 
 	// The panel has four stake buttons next to "max".

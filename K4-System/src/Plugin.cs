@@ -27,7 +27,7 @@ public sealed class Plugin : BasePlugin
 
 	public override string ModuleAuthor => "K4ryuu; maintained by karola3vax";
 
-	public override string ModuleVersion => "8.1.1 " +
+	public override string ModuleVersion => "8.2.0 " +
 #if RELEASE
 		"(release)";
 #else
@@ -172,7 +172,7 @@ public sealed class Plugin : BasePlugin
 
 		SqlDialect dialect = CreateDialect();
 		TableNames tables = new(Config.Storage.TablePrefix, Config.Storage.LevelRanks.Table);
-		SqlPlayerStore store = new(dialect, tables, Config.Storage.LevelRanks.Enabled, Logger);
+		SqlPlayerStore store = new(dialect, tables, Config.Storage.LevelRanks.Enabled, Logger, Config.Modules.Seasons && Config.Seasons.ResetsStats);
 		saves = new SaveQueue(store.SaveAsync, Logger);
 		Task storageReady = StartStorage(store);
 

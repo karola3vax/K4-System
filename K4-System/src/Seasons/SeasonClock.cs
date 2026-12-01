@@ -3,9 +3,22 @@ namespace K4System.Seasons;
 using System.Globalization;
 
 /// <summary>
-/// Season dates. A season's id is the local date it started ("2026-11-01"), and it runs until the 1st of the
-/// next month at midnight in the mission time zone. A season ended early by an admin starts a new one that day
-/// ("2026-11-15"), which still ends on the 1st of the next month.
+/// How long a season runs: a calendar month (the default, <see cref="Days"/> 0), or a number of days. Day seasons
+/// start on <see cref="Anchor"/> and every <see cref="Days"/> days after (and before) it; without an anchor each
+/// season simply runs <see cref="Days"/> days from the day it started.
+/// </summary>
+internal readonly record struct SeasonLength(int Days, DateOnly? Anchor = null)
+{
+	public static readonly SeasonLength Monthly = new(0);
+
+	public bool IsMonthly => Days <= 0;
+}
+
+/// <summary>
+/// Season dates. A season's id is the local date it started ("2026-11-01"), and by default it runs until the 1st of
+/// the next month at midnight in the mission time zone. A season ended early by an admin starts a new one that day
+/// ("2026-11-15"), which still ends on the 1st of the next month. With seasons.length-days the season instead ends
+/// on the next day-season boundary (see <see cref="SeasonLength"/>).
 /// </summary>
 internal static class SeasonClock
 {
@@ -21,6 +34,23 @@ internal static class SeasonClock
 		return new DateTime(local.Year, local.Month, 1).ToString(IdFormat, CultureInfo.InvariantCulture);
 	}
 
+	/// <summary>
+	/// The season that runs today: for monthly seasons the 1st of this month, for day seasons the last boundary on or
+	/// before today, counted from the anchor (or from <paramref name="from"/>, the season that just ended).
+	/// </summary>
+	public static string CurrentId(DateTime utc, TimeZoneInfo zone, SeasonLength length, string? from = null)
+	{
+		if (length.IsMonthly)
+			return MonthlyId(utc, zone);
+
+		DateOnly today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(Utc(utc), zone));
+		DateOnly anchor = length.Anchor ?? (TryParse(from, out DateTime started) ? DateOnly.FromDateTime(started) : today);
+		long steps = FloorDiv(today.DayNumber - anchor.DayNumber, length.Days);
+		return anchor.AddDays((int)(steps * length.Days)).ToString(IdFormat, CultureInfo.InvariantCulture);
+	}
+
+	private static long FloorDiv(long value, long divisor) => value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
+
 	/// <summary>The season an early end begins: today's local date.</summary>
 	public static string TodayId(DateTime utc, TimeZoneInfo zone)
 		=> TimeZoneInfo.ConvertTimeFromUtc(Utc(utc), zone).Date.ToString(IdFormat, CultureInfo.InvariantCulture);
@@ -28,13 +58,22 @@ internal static class SeasonClock
 	public static bool TryParse(string? id, out DateTime start)
 		=> DateTime.TryParseExact(id, IdFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out start);
 
-	/// <summary>When the season ends: midnight on the 1st of the month after it started, local time.</summary>
-	public static DateTime EndsUtc(string id, TimeZoneInfo zone)
+	/// <summary>
+	/// When the season ends, at local midnight: monthly, on the 1st of the month after it started; with days, on the first
+	/// boundary after its start (its start plus the length when there is no anchor).
+	/// </summary>
+	public static DateTime EndsUtc(string id, TimeZoneInfo zone, SeasonLength length = default)
 	{
 		if (!TryParse(id, out DateTime start))
 			throw new FormatException($"'{id}' is not a season id");
 
-		return LocalMidnightUtc(new DateTime(start.Year, start.Month, 1).AddMonths(1), zone);
+		if (length.IsMonthly)
+			return LocalMidnightUtc(new DateTime(start.Year, start.Month, 1).AddMonths(1), zone);
+
+		DateOnly first = DateOnly.FromDateTime(start);
+		DateOnly anchor = length.Anchor ?? first;
+		long steps = FloorDiv(first.DayNumber - anchor.DayNumber, length.Days) + 1;
+		return LocalMidnightUtc(anchor.AddDays((int)(steps * length.Days)).ToDateTime(TimeOnly.MinValue), zone);
 	}
 
 	/// <summary>When the season started: midnight on its first day, local time.</summary>
@@ -56,25 +95,28 @@ internal static class SeasonClock
 		return TimeZoneInfo.ConvertTimeToUtc(local, zone);
 	}
 
-	public static bool IsOver(string id, DateTime utc, TimeZoneInfo zone) => Utc(utc) >= EndsUtc(id, zone);
+	public static bool IsOver(string id, DateTime utc, TimeZoneInfo zone, SeasonLength length = default) => Utc(utc) >= EndsUtc(id, zone, length);
 
-	public static TimeSpan Left(string id, DateTime utc, TimeZoneInfo zone)
+	public static TimeSpan Left(string id, DateTime utc, TimeZoneInfo zone, SeasonLength length = default)
 	{
-		TimeSpan left = EndsUtc(id, zone) - Utc(utc);
+		TimeSpan left = EndsUtc(id, zone, length) - Utc(utc);
 		return left < TimeSpan.Zero ? TimeSpan.Zero : left;
 	}
 
 	/// <summary>True in the last <see cref="FinalDays"/> days of the season.</summary>
-	public static bool EndsSoon(string id, DateTime utc, TimeZoneInfo zone)
-		=> !IsOver(id, utc, zone) && Left(id, utc, zone) <= TimeSpan.FromDays(FinalDays);
+	public static bool EndsSoon(string id, DateTime utc, TimeZoneInfo zone, SeasonLength length = default)
+		=> !IsOver(id, utc, zone, length) && Left(id, utc, zone, length) <= TimeSpan.FromDays(FinalDays);
 
-	/// <summary>"November 2026" for a season that began on the 1st, "15 Nov 2026" for one an admin started mid-month.</summary>
-	public static string Name(string id, CultureInfo language)
+	/// <summary>
+	/// "November 2026" for a monthly season that began on the 1st, "15 Nov 2026" for one an admin started mid-month and
+	/// for every day season (a 14-day season from 1 December is not "December").
+	/// </summary>
+	public static string Name(string id, CultureInfo language, SeasonLength length = default)
 	{
 		if (!TryParse(id, out DateTime start))
 			return id;
 
-		string name = start.Day == 1 ? start.ToString("MMMM yyyy", language) : start.ToString("d MMM yyyy", language);
+		string name = start.Day == 1 && length.IsMonthly ? start.ToString("MMMM yyyy", language) : start.ToString("d MMM yyyy", language);
 		return name.Length > 0 ? char.ToUpper(name[0], language) + name[1..] : name;
 	}
 

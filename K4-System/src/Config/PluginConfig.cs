@@ -38,6 +38,9 @@ public sealed class PluginConfig
 	[JsonPropertyName("missions")]
 	public MissionSettings Missions { get; set; } = new();
 
+	[JsonPropertyName("seasons")]
+	public SeasonSettings Seasons { get; set; } = new();
+
 	[JsonPropertyName("bounty")]
 	public BountySettings Bounty { get; set; } = new();
 
@@ -328,6 +331,32 @@ public sealed class MissionSettings
 		["aim_*"] = new MapRule { Grenades = false },
 		["awp_*"] = new MapRule { Grenades = false, Weapons = ["awp"] }
 	};
+}
+
+/// <summary>How long a season runs and what its end resets (modules.seasons turns seasons on).</summary>
+public sealed class SeasonSettings
+{
+	public const string ResetPoints = "points";
+	public const string ResetAll = "all";
+
+	/// <summary>0: a calendar month, from the 1st. Otherwise the number of days a season runs, such as 7, 14 or 30.</summary>
+	[JsonPropertyName("length-days")]
+	public int LengthDays { get; set; }
+
+	/// <summary>With length-days: the day seasons count from, "yyyy-MM-dd". Empty: from the day the current season started.</summary>
+	[JsonPropertyName("start-date")]
+	public string StartDate { get; set; } = "";
+
+	/// <summary>"points": points, ranks and rank reward claims. "all": also stats, playtime and weapon kills, saved per season first.</summary>
+	[JsonPropertyName("reset")]
+	public string Reset { get; set; } = ResetPoints;
+
+	/// <summary>The parsed length. Set during validation.</summary>
+	[JsonIgnore]
+	internal Seasons.SeasonLength Length { get; set; } = K4System.Seasons.SeasonLength.Monthly;
+
+	[JsonIgnore]
+	public bool ResetsStats => Reset == ResetAll;
 }
 
 /// <summary>What a map allows. Every value is optional; a missing one is detected by K4.</summary>

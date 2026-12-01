@@ -19,17 +19,21 @@ internal sealed class SqlPlayerStore
 	private readonly SqlDialect dialect;
 	private readonly TableNames tables;
 	private readonly bool levelRanks;
+	private readonly bool seasonResetsStats;
 	private readonly ILogger logger;
 
 	private readonly string statsUpsert;
 	private readonly string timesUpsert;
 	private readonly string loadSelect;
 
-	public SqlPlayerStore(SqlDialect dialect, TableNames tables, bool levelRanks, ILogger logger)
+	/// <param name="seasonResetsStats">seasons.reset "all": stats, playtime and weapon kills captured in an ended season are
+	/// not written over the reset, like points.</param>
+	public SqlPlayerStore(SqlDialect dialect, TableNames tables, bool levelRanks, ILogger logger, bool seasonResetsStats = false)
 	{
 		this.dialect = dialect;
 		this.tables = tables;
 		this.levelRanks = levelRanks;
+		this.seasonResetsStats = seasonResetsStats;
 		this.logger = logger;
 
 		statsUpsert = BuildCounterUpsert(tables.Stats, StatColumns.Names, "s");
@@ -314,6 +318,7 @@ internal sealed class SqlPlayerStore
 			{
 				string steamId = Id(snapshot.SteamId);
 				bool currentSeason = IsCurrentSeason(snapshot, storedSeason);
+				bool countersCurrent = currentSeason || !seasonResetsStats;
 
 				if (snapshot.RankName is not null && currentSeason)
 				{
@@ -332,7 +337,7 @@ internal sealed class SqlPlayerStore
 					}
 				}
 
-				foreach ((string weapon, int kills) in snapshot.WeaponKills ?? new Dictionary<string, int>())
+				foreach ((string weapon, int kills) in (countersCurrent ? snapshot.WeaponKills : null) ?? new Dictionary<string, int>())
 				{
 					await connection.ExecuteAsync($@"INSERT INTO `{tables.WeaponKills}` (`steam_id`, `weapon`, `kills`)
 						VALUES (@SteamId, @Weapon, @Kills)
@@ -357,10 +362,10 @@ internal sealed class SqlPlayerStore
 						new { SteamId = steamId, snapshot.Toasts, PointMessages = Flag(snapshot.PointMessages) }, transaction);
 				}
 
-				if (snapshot.Stats is not null)
+				if (snapshot.Stats is not null && countersCurrent)
 					await connection.ExecuteAsync(statsUpsert, CounterParameters(steamId, snapshot.Name, snapshot.Stats, "s"), transaction);
 
-				if (snapshot.Playtime is not null)
+				if (snapshot.Playtime is not null && countersCurrent)
 					await connection.ExecuteAsync(timesUpsert, CounterParameters(steamId, snapshot.Name, snapshot.Playtime, "t"), transaction);
 
 				if (snapshot.Missions is MissionSnapshot missions)
@@ -715,11 +720,12 @@ internal sealed class SqlPlayerStore
 
 	/// <summary>
 	/// Ends season <paramref name="from"/> and starts <paramref name="to"/>: stores everyone's final points and rank,
-	/// puts all points back to the start, and clears rank reward claims so rewards can be earned again. Returns false
-	/// when the stored season is no longer <paramref name="from"/>, such as when another server sharing the database
-	/// ended it first; nothing is changed then.
+	/// puts all points back to the start, and clears rank reward claims so rewards can be earned again. With
+	/// <paramref name="resetStats"/> it also stores everyone's stats, playtime and weapon kills for the season, then sets
+	/// them back to zero. Returns false when the stored season is no longer <paramref name="from"/>, such as when another
+	/// server sharing the database ended it first; nothing is changed then.
 	/// </summary>
-	public async Task<bool> EndSeasonAsync(string from, string to, int startPoints, string startRank)
+	public async Task<bool> EndSeasonAsync(string from, string to, int startPoints, string startRank, bool resetStats = false)
 	{
 		await using DbConnection connection = await OpenAsync();
 		await using DbTransaction transaction = await connection.BeginTransactionAsync();
@@ -751,6 +757,9 @@ internal sealed class SqlPlayerStore
 		await connection.ExecuteAsync($"UPDATE `{tables.Ranks}` SET `points` = @Start, `rank` = @Rank;", parameters, transaction);
 		await connection.ExecuteAsync($"DELETE FROM `{tables.Rewards}`;", transaction: transaction);
 
+		if (resetStats)
+			await ResetSeasonCountersAsync(connection, transaction, from);
+
 		await transaction.CommitAsync();
 
 		if (levelRanks)
@@ -758,7 +767,10 @@ internal sealed class SqlPlayerStore
 			// Like every save's mirror, this runs after the commit and cannot undo it. -1 is the starting rank's id there.
 			try
 			{
-				await connection.ExecuteAsync($"UPDATE `{tables.LevelRanks}` SET `value` = @Start, `rank` = -1;", parameters);
+				string counters = resetStats
+					? ", `kills` = 0, `deaths` = 0, `shoots` = 0, `hits` = 0, `headshots` = 0, `assists` = 0, `round_win` = 0, `round_lose` = 0, `playtime` = 0"
+					: "";
+				await connection.ExecuteAsync($"UPDATE `{tables.LevelRanks}` SET `value` = @Start, `rank` = -1{counters};", parameters);
 			}
 			catch (Exception ex)
 			{
@@ -767,6 +779,23 @@ internal sealed class SqlPlayerStore
 		}
 
 		return true;
+	}
+
+	// Saved first, so a reset of everything can always be looked up (and undone) per season.
+	private async Task ResetSeasonCountersAsync(DbConnection connection, DbTransaction transaction, string season)
+	{
+		string stats = string.Join(", ", StatColumns.Names.Select(column => $"s.`{column}`"));
+		string times = string.Join(", ", PlaytimeColumns.Names.Select(column => $"COALESCE(t.`{column}`, 0)"));
+		string columns = string.Join(", ", SqlDialect.SeasonCounterColumns.Select(column => $"`{column}`"));
+		await connection.ExecuteAsync($@"{dialect.InsertIgnore} `{tables.SeasonStats}` (`season`, `steam_id`, {columns})
+			SELECT @Season, s.`steam_id`, {stats}, {times}
+			FROM `{tables.Stats}` s LEFT JOIN `{tables.Times}` t ON t.`steam_id` = s.`steam_id`;", new { Season = season }, transaction);
+		await connection.ExecuteAsync($@"{dialect.InsertIgnore} `{tables.SeasonWeapons}` (`season`, `steam_id`, `weapon`, `kills`)
+			SELECT @Season, `steam_id`, `weapon`, `kills` FROM `{tables.WeaponKills}` WHERE `kills` > 0;", new { Season = season }, transaction);
+
+		await connection.ExecuteAsync($"UPDATE `{tables.Stats}` SET {string.Join(", ", StatColumns.Names.Select(column => $"`{column}` = 0"))};", transaction: transaction);
+		await connection.ExecuteAsync($"UPDATE `{tables.Times}` SET {string.Join(", ", PlaytimeColumns.Names.Select(column => $"`{column}` = 0"))};", transaction: transaction);
+		await connection.ExecuteAsync($"DELETE FROM `{tables.WeaponKills}`;", transaction: transaction);
 	}
 
 	/// <summary>Finished seasons, newest first.</summary>
