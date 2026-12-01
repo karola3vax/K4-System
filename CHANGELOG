@@ -1,9 +1,9 @@
 -- 2026.12.02 - V8.2.0
 
-- feat: Season length is configurable. `seasons.length-days` 0 keeps the calendar month; any other number (1 to 365) makes each season run that many days, counted from `seasons.start-date` (or from the current season's start when it is empty). Example: `"length-days": 14, "start-date": "2026-12-15"` runs seasons from the 15th, every two weeks
-- feat: What a season end resets is configurable. `seasons.reset` "points" (the default) resets points, ranks and rank rewards as before. "all" also resets stats, playtime and weapon kills; each player's numbers are saved first per season in the new tables `k4seasonstats` and `k4seasonweapons`. Achievements, missions and the mission streak are kept either way
-- perf: Map rule patterns (`missions.map-rules`) match without regular expressions, so the first freeze end of a map no longer stalls while .NET compiles them. Same matching as before
-- setup: Nothing changes for servers that do not add the new `seasons` section. Seasons that run by days show their start date as their name ("15 Dec 2026") instead of the month
+- feat: Choose how long a season runs. Seasons can still run a calendar month from the 1st (the default), or a number of days you pick, such as 7, 14 or 30, from a start date you set. Example: `"length-days": 14, "start-date": "2026-12-15"` starts a new season every two weeks from 15 December
+- feat: Choose what a season end resets. `"reset": "points"` (the default) resets points, ranks and rank rewards, as before. `"reset": "all"` also resets stats, playtime and weapon kills; each player's numbers are kept per season first, so nothing is lost. Achievements, missions and the mission streak stay either way
+- fix: The first round of a new map starts more smoothly on servers with mission map rules
+- setup: The new settings are in a new `seasons` section; see docs/seasons.md. Without it, seasons work exactly as before. No Workshop addon update is needed
 
 -- 2026.11.21 - V8.1.1
 
