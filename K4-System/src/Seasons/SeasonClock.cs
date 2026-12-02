@@ -44,6 +44,9 @@ internal static class SeasonClock
 			return MonthlyId(utc, zone);
 
 		DateOnly today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(Utc(utc), zone));
+		// Before the start date there is no day rhythm yet: a season begun now runs until the start date.
+		if (length.Anchor is DateOnly future && future > today)
+			return today.ToString(IdFormat, CultureInfo.InvariantCulture);
 		DateOnly anchor = length.Anchor ?? (TryParse(from, out DateTime started) ? DateOnly.FromDateTime(started) : today);
 		long steps = FloorDiv(today.DayNumber - anchor.DayNumber, length.Days);
 		return anchor.AddDays((int)(steps * length.Days)).ToString(IdFormat, CultureInfo.InvariantCulture);
@@ -71,6 +74,9 @@ internal static class SeasonClock
 			return LocalMidnightUtc(new DateTime(start.Year, start.Month, 1).AddMonths(1), zone);
 
 		DateOnly first = DateOnly.FromDateTime(start);
+		// A season that began before the start date runs until it, however far ahead it is.
+		if (length.Anchor is DateOnly future && future > first)
+			return LocalMidnightUtc(future.ToDateTime(TimeOnly.MinValue), zone);
 		DateOnly anchor = length.Anchor ?? first;
 		long steps = FloorDiv(first.DayNumber - anchor.DayNumber, length.Days) + 1;
 		return LocalMidnightUtc(anchor.AddDays((int)(steps * length.Days)).ToDateTime(TimeOnly.MinValue), zone);

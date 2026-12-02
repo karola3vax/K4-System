@@ -70,6 +70,7 @@ internal sealed record PlayerSnapshot(
 /// <param name="Showcase">The achievements the player shows on their profile, in order.</param>
 /// <param name="Toasts">The stored pop-up mode (see Config.ToastModes): 0 chat, 1 no choice, 2 both, 3 panel.</param>
 /// <param name="PointMessages">Point chat messages are on; true for players who never changed it.</param>
+/// <param name="ArchivedCounters">Stats then playtime of every season that ended with "reset all", added up (SqlDialect.SeasonCounterColumns order).</param>
 internal sealed record PlayerRecord(
 	int Points,
 	int[] Stats,
@@ -81,7 +82,8 @@ internal sealed record PlayerRecord(
 	IReadOnlyDictionary<string, int>? WeaponKills = null,
 	IReadOnlyList<string>? Showcase = null,
 	int Toasts = 1,
-	bool PointMessages = true);
+	bool PointMessages = true,
+	int[]? ArchivedCounters = null);
 
 /// <param name="SteamId">0 when unknown; the panel then cannot open the player's profile.</param>
 internal sealed record TopEntry(int Points, string Name, string Rank, ulong SteamId = 0);

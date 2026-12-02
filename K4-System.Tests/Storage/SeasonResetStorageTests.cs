@@ -84,4 +84,60 @@ public sealed class SeasonResetStorageTests
 		Assert.Equal(2, record.Stats[(int)StatField.Kills]);
 		Assert.Equal(1, record.WeaponKills!["awp"]);
 	}
+
+	private static SqlPlayerStore Store(TestDatabase db, bool resetsStats)
+		=> new(db.Dialect, db.Tables, false, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, resetsStats);
+
+	// Council 1-01 / 2-3: the database decides, not each server's own setting.
+	[Theory, MemberData(nameof(SqlPlayerStoreTests.Databases), MemberType = typeof(SqlPlayerStoreTests))]
+	public async Task A_points_server_cannot_write_stats_back_after_another_server_reset_all(string kind)
+	{
+		await using TestDatabase db = Create(kind);
+		(SqlPlayerStore resetter, _) = await ReadyAsync(db, resetsStats: true);
+		SqlPlayerStore pointsServer = Store(db, resetsStats: false);
+
+		Assert.True(await resetter.EndSeasonAsync(November, December, 0, "None", resetStats: true));
+		await pointsServer.SaveAsync([Snap(November, 41, 3700, 13)]);
+
+		PlayerRecord record = (await pointsServer.LoadOrCreateAsync(Alice, "Alice", "None", 0))!;
+		Assert.Equal(0, record.Stats[(int)StatField.Kills]);
+		Assert.Equal(0, record.Playtime[(int)PlaytimeField.All]);
+		Assert.Empty(record.WeaponKills!);
+		Assert.True(await pointsServer.IsSeasonArchivedAsync(November));
+		Assert.False(await pointsServer.IsSeasonArchivedAsync(December));
+	}
+
+	// Council 1-02: end, undo (the documented SQL), play, end again: the newer numbers are archived, nothing is lost.
+	[Theory, MemberData(nameof(SqlPlayerStoreTests.Databases), MemberType = typeof(SqlPlayerStoreTests))]
+	public async Task Ending_the_same_season_again_archives_the_newer_numbers(string kind)
+	{
+		await using TestDatabase db = Create(kind);
+		(SqlPlayerStore store, _) = await ReadyAsync(db, resetsStats: true);
+
+		Assert.True(await store.EndSeasonAsync(November, December, 0, "None", resetStats: true));
+		await db.ExecuteAsync($"UPDATE `{db.Tables.SeasonState}` SET `season` = '{November}' WHERE `id` = 1");
+		await store.SaveAsync([Snap(November, 7, 600, 2)]);
+
+		Assert.True(await store.EndSeasonAsync(November, December, 0, "None", resetStats: true));
+
+		Assert.Equal(1L, await db.ScalarAsync<long>($"SELECT COUNT(*) FROM `{db.Tables.SeasonStats}` WHERE `season` = '{November}'"));
+		Assert.Equal(7L, await db.ScalarAsync<long>($"SELECT `kills` FROM `{db.Tables.SeasonStats}` WHERE `season` = '{November}'"));
+		Assert.Equal(2L, await db.ScalarAsync<long>($"SELECT `kills` FROM `{db.Tables.SeasonWeapons}` WHERE `season` = '{November}' AND `weapon` = 'awp'"));
+	}
+
+	// Council 5-1: achievements count all-time totals, so loading adds up every archived season.
+	[Theory, MemberData(nameof(SqlPlayerStoreTests.Databases), MemberType = typeof(SqlPlayerStoreTests))]
+	public async Task Loading_adds_up_the_archived_seasons(string kind)
+	{
+		await using TestDatabase db = Create(kind);
+		(SqlPlayerStore store, _) = await ReadyAsync(db, resetsStats: true);
+
+		Assert.True(await store.EndSeasonAsync(November, December, 0, "None", resetStats: true));
+		await store.SaveAsync([Snap(December, 10, 100, 1)]);
+		Assert.True(await store.EndSeasonAsync(December, "2026-12-15", 0, "None", resetStats: true));
+
+		int[] archived = (await store.LoadOrCreateAsync(Alice, "Alice", "None", 0))!.ArchivedCounters!;
+		Assert.Equal(50, archived[(int)StatField.Kills]);
+		Assert.Equal(3700, archived[StatColumns.Names.Count + (int)PlaytimeField.All]);
+	}
 }

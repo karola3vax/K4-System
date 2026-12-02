@@ -80,6 +80,26 @@ public sealed class K4Player
 
 	public PlaytimeCounters? Playtime { get; set; }
 
+	/// <summary>
+	/// Stats then playtime of earlier seasons that ended with "reset all" (k4stats then k4times column order), so
+	/// achievements count all-time totals. Null when there are none.
+	/// </summary>
+	internal int[]? ArchivedCounters { get; set; }
+
+	/// <summary>Moves the live stats, playtime and weapon kills into the archived totals, then starts them from zero.</summary>
+	internal void ArchiveAndResetCounters(DateTime nowUtc)
+	{
+		int[] archived = ArchivedCounters ?? new int[StatColumns.Names.Count + PlaytimeColumns.Names.Count];
+		int[] live = [.. Stats?.ToArray() ?? new int[StatColumns.Names.Count], .. Playtime?.ToArray() ?? new int[PlaytimeColumns.Names.Count]];
+		for (int i = 0; i < archived.Length; i++)
+			archived[i] = Domain.PointMath.AddClamped(archived[i], live[i]);
+		ArchivedCounters = archived;
+
+		Stats?.Reset();
+		Playtime?.Reset(nowUtc);
+		Profile?.ResetKills();
+	}
+
 	public PlayerMissions? Missions { get; set; }
 
 	/// <summary>Null while achievements are off or not loaded yet.</summary>

@@ -1,62 +1,167 @@
 [
   {
     "Name": "monthly (length 0) stays exactly as before: November ends on 1 December local",
-    "TimeZone": "Europe/Istanbul", "LengthDays": 0, "Anchor": null, "Season": "2026-11-01", "NowUtc": "2026-11-30T20:59:00Z",
-    "ExpectedOver": false, "ExpectedEndsUtc": "2026-11-30T21:00:00Z", "ExpectedCurrent": "2026-11-01"
+    "TimeZone": "Europe/Istanbul",
+    "LengthDays": 0,
+    "Anchor": null,
+    "Season": "2026-11-01",
+    "NowUtc": "2026-11-30T20:59:00Z",
+    "ExpectedOver": false,
+    "ExpectedEndsUtc": "2026-11-30T21:00:00Z",
+    "ExpectedCurrent": "2026-11-01"
   },
   {
     "Name": "monthly: an early-ended season from the 15th still ends on the 1st",
-    "TimeZone": "UTC", "LengthDays": 0, "Anchor": null, "Season": "2026-11-15", "NowUtc": "2026-11-20T00:00:00Z",
-    "ExpectedOver": false, "ExpectedEndsUtc": "2026-12-01T00:00:00Z", "ExpectedCurrent": "2026-11-01"
+    "TimeZone": "UTC",
+    "LengthDays": 0,
+    "Anchor": null,
+    "Season": "2026-11-15",
+    "NowUtc": "2026-11-20T00:00:00Z",
+    "ExpectedOver": false,
+    "ExpectedEndsUtc": "2026-12-01T00:00:00Z",
+    "ExpectedCurrent": "2026-11-01"
   },
   {
     "Name": "14 days without an anchor: runs 14 days from its own start",
-    "TimeZone": "UTC", "LengthDays": 14, "Anchor": null, "Season": "2026-12-01", "NowUtc": "2026-12-10T12:00:00Z",
-    "ExpectedOver": false, "ExpectedEndsUtc": "2026-12-15T00:00:00Z", "ExpectedCurrent": "2026-12-01"
+    "TimeZone": "UTC",
+    "LengthDays": 14,
+    "Anchor": null,
+    "Season": "2026-12-01",
+    "NowUtc": "2026-12-10T12:00:00Z",
+    "ExpectedOver": false,
+    "ExpectedEndsUtc": "2026-12-15T00:00:00Z",
+    "ExpectedCurrent": "2026-12-01"
   },
   {
     "Name": "14 days without an anchor: the next one starts where the last ended",
-    "TimeZone": "UTC", "LengthDays": 14, "Anchor": null, "Season": "2026-12-01", "NowUtc": "2026-12-15T00:00:30Z",
-    "ExpectedOver": true, "ExpectedEndsUtc": "2026-12-15T00:00:00Z", "ExpectedCurrent": "2026-12-15"
+    "TimeZone": "UTC",
+    "LengthDays": 14,
+    "Anchor": null,
+    "Season": "2026-12-01",
+    "NowUtc": "2026-12-15T00:00:30Z",
+    "ExpectedOver": true,
+    "ExpectedEndsUtc": "2026-12-15T00:00:00Z",
+    "ExpectedCurrent": "2026-12-15"
   },
   {
     "Name": "a server off for three weeks keeps the 14-day rhythm instead of starting a season today",
-    "TimeZone": "UTC", "LengthDays": 14, "Anchor": null, "Season": "2026-12-01", "NowUtc": "2026-12-22T09:00:00Z",
-    "ExpectedOver": true, "ExpectedEndsUtc": "2026-12-15T00:00:00Z", "ExpectedCurrent": "2026-12-15"
+    "TimeZone": "UTC",
+    "LengthDays": 14,
+    "Anchor": null,
+    "Season": "2026-12-01",
+    "NowUtc": "2026-12-22T09:00:00Z",
+    "ExpectedOver": true,
+    "ExpectedEndsUtc": "2026-12-15T00:00:00Z",
+    "ExpectedCurrent": "2026-12-15"
   },
   {
-    "Name": "switching a monthly season to 14 days from the 15th: the running December season ends on the anchor",
-    "TimeZone": "Europe/Istanbul", "LengthDays": 14, "Anchor": "2026-12-15", "Season": "2026-12-01", "NowUtc": "2026-12-10T12:00:00Z",
-    "ExpectedOver": false, "ExpectedEndsUtc": "2026-12-14T21:00:00Z", "ExpectedCurrent": "2026-12-01"
+    "Name": "switching a monthly season to 14 days from the 15th: the running December season ends on the anchor (a season started now, before it, would be today)",
+    "TimeZone": "Europe/Istanbul",
+    "LengthDays": 14,
+    "Anchor": "2026-12-15",
+    "Season": "2026-12-01",
+    "NowUtc": "2026-12-10T12:00:00Z",
+    "ExpectedOver": false,
+    "ExpectedEndsUtc": "2026-12-14T21:00:00Z",
+    "ExpectedCurrent": "2026-12-10"
   },
   {
     "Name": "with an anchor: the season after it starts on the anchor",
-    "TimeZone": "Europe/Istanbul", "LengthDays": 14, "Anchor": "2026-12-15", "Season": "2026-12-01", "NowUtc": "2026-12-14T21:00:00Z",
-    "ExpectedOver": true, "ExpectedEndsUtc": "2026-12-14T21:00:00Z", "ExpectedCurrent": "2026-12-15"
+    "TimeZone": "Europe/Istanbul",
+    "LengthDays": 14,
+    "Anchor": "2026-12-15",
+    "Season": "2026-12-01",
+    "NowUtc": "2026-12-14T21:00:00Z",
+    "ExpectedOver": true,
+    "ExpectedEndsUtc": "2026-12-14T21:00:00Z",
+    "ExpectedCurrent": "2026-12-15"
   },
   {
     "Name": "with an anchor: seasons repeat every 14 days after it",
-    "TimeZone": "UTC", "LengthDays": 14, "Anchor": "2026-12-15", "Season": "2026-12-29", "NowUtc": "2027-01-05T00:00:00Z",
-    "ExpectedOver": false, "ExpectedEndsUtc": "2027-01-12T00:00:00Z", "ExpectedCurrent": "2026-12-29"
+    "TimeZone": "UTC",
+    "LengthDays": 14,
+    "Anchor": "2026-12-15",
+    "Season": "2026-12-29",
+    "NowUtc": "2027-01-05T00:00:00Z",
+    "ExpectedOver": false,
+    "ExpectedEndsUtc": "2027-01-12T00:00:00Z",
+    "ExpectedCurrent": "2026-12-29"
   },
   {
     "Name": "weekly seasons anchored on a Monday run Monday to Sunday",
-    "TimeZone": "UTC", "LengthDays": 7, "Anchor": "2026-12-07", "Season": "2026-12-07", "NowUtc": "2026-12-13T23:59:00Z",
-    "ExpectedOver": false, "ExpectedEndsUtc": "2026-12-14T00:00:00Z", "ExpectedCurrent": "2026-12-07"
+    "TimeZone": "UTC",
+    "LengthDays": 7,
+    "Anchor": "2026-12-07",
+    "Season": "2026-12-07",
+    "NowUtc": "2026-12-13T23:59:00Z",
+    "ExpectedOver": false,
+    "ExpectedEndsUtc": "2026-12-14T00:00:00Z",
+    "ExpectedCurrent": "2026-12-07"
   },
   {
     "Name": "an anchor far in the past keeps the same rhythm",
-    "TimeZone": "UTC", "LengthDays": 7, "Anchor": "2020-01-06", "Season": "2026-11-30", "NowUtc": "2026-12-02T10:00:00Z",
-    "ExpectedOver": false, "ExpectedEndsUtc": "2026-12-07T00:00:00Z", "ExpectedCurrent": "2026-11-30"
+    "TimeZone": "UTC",
+    "LengthDays": 7,
+    "Anchor": "2020-01-06",
+    "Season": "2026-11-30",
+    "NowUtc": "2026-12-02T10:00:00Z",
+    "ExpectedOver": false,
+    "ExpectedEndsUtc": "2026-12-07T00:00:00Z",
+    "ExpectedCurrent": "2026-11-30"
   },
   {
     "Name": "an early end mid-rhythm still ends on the next anchored boundary",
-    "TimeZone": "UTC", "LengthDays": 14, "Anchor": "2026-12-15", "Season": "2026-12-20", "NowUtc": "2026-12-21T00:00:00Z",
-    "ExpectedOver": false, "ExpectedEndsUtc": "2026-12-29T00:00:00Z", "ExpectedCurrent": "2026-12-15"
+    "TimeZone": "UTC",
+    "LengthDays": 14,
+    "Anchor": "2026-12-15",
+    "Season": "2026-12-20",
+    "NowUtc": "2026-12-21T00:00:00Z",
+    "ExpectedOver": false,
+    "ExpectedEndsUtc": "2026-12-29T00:00:00Z",
+    "ExpectedCurrent": "2026-12-15"
   },
   {
     "Name": "clocks go back in Berlin during a 7-day season: it still ends at local midnight",
-    "TimeZone": "Europe/Berlin", "LengthDays": 7, "Anchor": "2026-10-19", "Season": "2026-10-19", "NowUtc": "2026-10-25T22:59:00Z",
-    "ExpectedOver": false, "ExpectedEndsUtc": "2026-10-25T23:00:00Z", "ExpectedCurrent": "2026-10-19"
+    "TimeZone": "Europe/Berlin",
+    "LengthDays": 7,
+    "Anchor": "2026-10-19",
+    "Season": "2026-10-19",
+    "NowUtc": "2026-10-25T22:59:00Z",
+    "ExpectedOver": false,
+    "ExpectedEndsUtc": "2026-10-25T23:00:00Z",
+    "ExpectedCurrent": "2026-10-19"
+  },
+  {
+    "Name": "council 2-2: a start date more than one length ahead does not end the running season; it ends on the start date",
+    "TimeZone": "Europe/Istanbul",
+    "LengthDays": 30,
+    "Anchor": "2027-01-01",
+    "Season": "2026-12-01",
+    "NowUtc": "2026-12-02T12:00:00Z",
+    "ExpectedOver": false,
+    "ExpectedEndsUtc": "2026-12-31T21:00:00Z",
+    "ExpectedCurrent": "2026-12-02"
+  },
+  {
+    "Name": "council 2-2: at the start date the first day season begins",
+    "TimeZone": "Europe/Istanbul",
+    "LengthDays": 30,
+    "Anchor": "2027-01-01",
+    "Season": "2026-12-01",
+    "NowUtc": "2026-12-31T21:00:30Z",
+    "ExpectedOver": true,
+    "ExpectedEndsUtc": "2026-12-31T21:00:00Z",
+    "ExpectedCurrent": "2027-01-01"
+  },
+  {
+    "Name": "a fresh install before the start date runs one season from today until the start date",
+    "TimeZone": "UTC",
+    "LengthDays": 7,
+    "Anchor": "2027-03-01",
+    "Season": "2026-12-02",
+    "NowUtc": "2026-12-05T00:00:00Z",
+    "ExpectedOver": false,
+    "ExpectedEndsUtc": "2027-03-01T00:00:00Z",
+    "ExpectedCurrent": "2026-12-05"
   }
 ]

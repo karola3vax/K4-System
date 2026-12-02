@@ -1,3 +1,12 @@
+-- 2026.12.02 - V8.2.1
+
+- fix: A `seasons.start-date` further ahead than one season length no longer ends the running season at once. The running season now continues until the start date, and the day seasons begin there
+- fix: With `"reset": "all"`, progress toward achievements counts every season together, so a season end no longer sets it back
+- fix: With `"reset": "all"`, a server set to `"points"` that shares the database no longer brings last season's stats back
+- fix: Ending a season again after undoing it now saves the newer stats instead of losing them
+- fix: With `"reset": "all"`, players are told in chat that their stats and playtime start over too. New texts in all 36 languages
+- setup: Update every server sharing a database to 8.2.1 before the first `"reset": "all"` season ends. To go back to 8.1.1 or older, remove the `seasons` section from `k4-system.jsonc` first
+
 -- 2026.12.02 - V8.2.0
 
 - feat: Choose how long a season runs. Seasons can still run a calendar month from the 1st (the default), or a number of days you pick, such as 7, 14 or 30, from a start date you set. Example: `"length-days": 14, "start-date": "2026-12-15"` starts a new season every two weeks from 15 December

@@ -112,4 +112,25 @@ public class AchievementTests
 			Assert.True(test.ExpectedNew.SequenceEqual(unlocked), $"{test.Name}: got [{string.Join(", ", unlocked)}]");
 		}
 	}
+
+	// Council 5-1: a "reset all" season end must not slow achievements down.
+	[Fact]
+	public void Achievement_progress_counts_archived_seasons_too()
+	{
+		int[] stats = new int[K4System.Players.StatColumns.Names.Count];
+		stats[(int)K4System.Players.StatField.Kills] = 100;
+		int[] archived = new int[K4System.Players.StatColumns.Names.Count + K4System.Players.PlaytimeColumns.Names.Count];
+		archived[(int)K4System.Players.StatField.Kills] = 900;
+		archived[K4System.Players.StatColumns.Names.Count + (int)K4System.Players.PlaytimeField.All] = 3600;
+
+		AchievementCounters counters = AchievementService.AllTime(stats, 60, 2, archived);
+		AchievementDefinition thousand = new() { Id = "kills-1000", Type = AchievementType.Kills, Goal = 1000 };
+
+		Assert.Equal(1000, counters.Stats![(int)K4System.Players.StatField.Kills]);
+		Assert.Equal(3660, counters.PlaytimeSeconds);
+		Assert.Equal(2, counters.MissionStreak);
+		Assert.Single(AchievementRules.NewlyMet([thousand], new HashSet<string>(), counters));
+		// Without archived seasons nothing changes.
+		Assert.Equal(100, AchievementService.AllTime(stats, 60, 2, null).Stats![(int)K4System.Players.StatField.Kills]);
+	}
 }

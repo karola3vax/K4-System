@@ -37,20 +37,25 @@ Rank rewards can be earned again in every season, so a reward's server command r
 | Setting | What it does |
 | --- | --- |
 | `length-days` | `0` (the default): a calendar month, from the 1st. Any other number, 1 to 365: each season runs that many days |
-| `start-date` | With `length-days`: the day seasons count from, such as `"2026-12-15"`. Seasons then start on that day and every `length-days` days before and after it. Empty: each season runs `length-days` days from the day it started |
+| `start-date` | With `length-days`: the day the day seasons start, such as `"2026-12-15"`. Until then the running season simply continues; from then on a new season starts every `length-days` days. Empty: each season runs `length-days` days from the day it started |
 | `reset` | `"points"` (the default): points, ranks and rank reward claims start over. `"all"`: stats, playtime and weapon kills start over too |
 
 Examples:
 
 - `"length-days": 7, "start-date": "2026-12-07"`: weekly seasons from Monday to Sunday.
 - `"length-days": 14, "start-date": "2026-12-15"`: two-week seasons from the 15th. If today is the 10th, the current season ends on the 15th and the first two-week season starts then.
+- `"length-days": 30, "start-date": "2027-01-01"`, set in early December: the December season keeps running until 1 January, then 30-day seasons start.
 - `"length-days": 90`: three-month seasons, counted from the day the current season started.
 
-Changing the length takes effect for the season that is running: it ends on the first new boundary after the day it started (or right away, if that day has passed). A season that runs by days is named by its start date ("15 Dec 2026"), a monthly one by its month ("December 2026").
+Changing the length takes effect for the season that is running: it ends on the start date if that is still ahead, otherwise on the first new boundary after the day it started (or right away, if that day has passed). A season that runs by days is named by its start date ("15 Dec 2026"), a monthly one by its month ("December 2026"). Once seasons run by days, earlier monthly seasons are also shown by their start date ("1 Nov 2026").
 
-With `"reset": "all"`, each player's stats, playtime and weapon kills are saved for the season before they go back to zero, in `k4seasonstats` (every `k4stats` and `k4times` column) and `k4seasonweapons`. Achievements, missions and the mission streak are kept in both modes. Achievements are never unlocked twice, so their rewards are not paid again.
+With `"reset": "all"`, each player's stats, playtime and weapon kills are saved for the season before they go back to zero, in `k4seasonstats` (every `k4stats` and `k4times` column) and `k4seasonweapons`. Players are told in chat that their stats and playtime start over too. Achievements, missions and the mission streak are kept in both modes. Progress toward achievements counts all seasons together, so an achievement for 1,000 kills still counts the kills from earlier seasons. Achievements are never unlocked twice, so their rewards are not paid again. With `storage.levelranks.enabled`, the LevelRanks table's kills, deaths, playtime and other counters go back to zero too.
 
-Use the same `seasons` settings on every server sharing a database.
+Use the same `seasons` settings on every server sharing a database, and update every server to 8.2.1 or later before the first `"reset": "all"` season ends. A server on an older version would write last season's stats back for its online players.
+
+A `"reset": "all"` season end saves and clears every player's stats in one step, and other servers sharing the database wait for it. On a large database, try it once on a copy first (end a season with `css_k4_season end` on a test server pointed at the copy) to see how long it takes.
+
+To go back to a version before 8.2.0, remove the `seasons` section from `k4-system.jsonc` first. Older versions do not know it and stop tracking until it is removed. The database works with older versions as it is.
 
 ## Commands
 
@@ -97,5 +102,7 @@ With `"reset": "all"`, the season's stats and playtime are in `k4seasonstats` an
 | --- | --- |
 | `k4seasonstate` | The current season (one row) |
 | `k4seasons` | One row per player and season: best points, and once the season ends, the final points and rank |
+| `k4seasonstats` | With `"reset": "all"`: one row per player and finished season, with every stats and playtime column as the season ended |
+| `k4seasonweapons` | With `"reset": "all"`: each player's kills per weapon in each finished season |
 
 Season results are kept when inactive players are purged, so past leaderboards stay complete.

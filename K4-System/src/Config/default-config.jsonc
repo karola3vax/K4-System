@@ -32,7 +32,7 @@
     "admin-list": true, // !admins shows online admins from tags.admins
     "missions": true, // Daily missions (!missions). Needs "ranks", because missions reward points
     "achievements": true, // Permanent goals with a one-time reward (!achievements). The list is in plugins/K4-System/achievements.jsonc. Needs "ranks"
-    // Monthly seasons: on the 1st of each month (missions.timezone) everyone's points go back to ranks.start-points.
+    // Seasons: monthly by default; how long they run and what resets are in the "seasons" section below.
     // Final points, rank and position are kept per season for the profile and the Top tab. Needs "ranks"
     "seasons": true,
     "profiles": true // !profile: rank, key stats, favorite weapon, chosen achievements and past seasons
@@ -132,8 +132,8 @@
   // How long a season runs and what its end resets. Needs modules.seasons. Times use missions.timezone.
   "seasons": {
     "length-days": 0, // 0: a calendar month, from the 1st. Or the days a season runs, such as 7, 14 or 30
-    "start-date": "", // With length-days: the day seasons count from, such as "2026-12-15". Empty: from the current season's start
-    "reset": "points" // "points": points, ranks and rank rewards start over. "all": stats, playtime and weapon kills too (each season's are saved first)
+    "start-date": "", // With length-days: the day the day seasons start, such as "2026-12-15"; the running season continues until then. Empty: from the current season's start
+    "reset": "points" // "points": points, ranks and rank rewards start over. "all": stats, playtime and weapon kills too (each season's are saved first; achievements still count all seasons)
   },
 
   // "Wanted": a player on a long kill streak gets a bounty, and the enemy who ends it gets bonus points.

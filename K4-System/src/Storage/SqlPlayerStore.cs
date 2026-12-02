@@ -253,6 +253,18 @@ internal sealed class SqlPlayerStore
 			$"SELECT `showcase` FROM `{tables.Profiles}` WHERE `steam_id` = @SteamId;", parameters, transaction);
 		string? season = await connection.ExecuteScalarAsync<string?>(
 			$"SELECT `season` FROM `{tables.SeasonState}` WHERE `id` = 1;", transaction: transaction);
+		// Every finished "reset all" season added up, so achievements keep counting all-time totals.
+		int[] archivedCounters = new int[SqlDialect.SeasonCounterColumns.Count];
+		await using (DbDataReader totals = await connection.ExecuteReaderAsync(
+			$"SELECT {string.Join(", ", SqlDialect.SeasonCounterColumns.Select(column => $"SUM(`{column}`)"))} FROM `{tables.SeasonStats}` WHERE `steam_id` = @SteamId;",
+			parameters, transaction))
+		{
+			if (await totals.ReadAsync())
+			{
+				for (int i = 0; i < archivedCounters.Length; i++)
+					archivedCounters[i] = ReadInt(totals, i);
+			}
+		}
 		// No settings row means both settings are still on.
 		(long Toasts, long PointMessages)? settings = (await connection.QueryAsync<(long, long)>(
 			$"SELECT `toasts`, `point_messages` FROM `{tables.Settings}` WHERE `steam_id` = @SteamId;", parameters, transaction))
@@ -265,7 +277,8 @@ internal sealed class SqlPlayerStore
 			Showcase = ParseShowcase(showcase),
 			Season = season,
 			Toasts = settings is { } row ? (int)Math.Clamp(row.Toasts, 0, 3) : 1,
-			PointMessages = settings is not { PointMessages: 0 }
+			PointMessages = settings is not { PointMessages: 0 },
+			ArchivedCounters = archivedCounters
 		};
 	}
 
@@ -314,11 +327,20 @@ internal sealed class SqlPlayerStore
 				? await connection.ExecuteScalarAsync<string?>($"SELECT `season` FROM `{tables.SeasonState}` WHERE `id` = 1{dialect.LockRow};", transaction: transaction)
 				: null;
 
+			// An ended season whose stats were archived had "reset all", whatever this server's own setting says.
+			Dictionary<string, bool> archived = new(StringComparer.Ordinal);
+			async Task<bool> WasArchivedAsync(string season)
+			{
+				if (!archived.TryGetValue(season, out bool found))
+					archived[season] = found = await IsSeasonArchivedAsync(connection, transaction, season);
+				return found;
+			}
+
 			foreach (PlayerSnapshot snapshot in snapshots)
 			{
 				string steamId = Id(snapshot.SteamId);
 				bool currentSeason = IsCurrentSeason(snapshot, storedSeason);
-				bool countersCurrent = currentSeason || !seasonResetsStats;
+				bool countersCurrent = currentSeason || (!seasonResetsStats && !await WasArchivedAsync(snapshot.Season!));
 
 				if (snapshot.RankName is not null && currentSeason)
 				{
@@ -781,9 +803,24 @@ internal sealed class SqlPlayerStore
 		return true;
 	}
 
+	private async Task<bool> IsSeasonArchivedAsync(DbConnection connection, DbTransaction? transaction, string season)
+		=> await connection.ExecuteScalarAsync<long?>(
+			$"SELECT 1 FROM `{tables.SeasonStats}` WHERE `season` = @Season LIMIT 1;", new { Season = season }, transaction) is not null;
+
+	/// <summary>True when season <paramref name="season"/> ended with "reset all": its stats are in k4seasonstats.</summary>
+	public async Task<bool> IsSeasonArchivedAsync(string season)
+	{
+		await using DbConnection connection = await OpenAsync();
+		return await IsSeasonArchivedAsync(connection, null, season);
+	}
+
 	// Saved first, so a reset of everything can always be looked up (and undone) per season.
 	private async Task ResetSeasonCountersAsync(DbConnection connection, DbTransaction transaction, string season)
 	{
+		// A season id that ends a second time (after an undo) archives its newer numbers instead of keeping the old copy.
+		await connection.ExecuteAsync($"DELETE FROM `{tables.SeasonStats}` WHERE `season` = @Season;", new { Season = season }, transaction);
+		await connection.ExecuteAsync($"DELETE FROM `{tables.SeasonWeapons}` WHERE `season` = @Season;", new { Season = season }, transaction);
+
 		string stats = string.Join(", ", StatColumns.Names.Select(column => $"s.`{column}`"));
 		string times = string.Join(", ", PlaytimeColumns.Names.Select(column => $"COALESCE(t.`{column}`, 0)"));
 		string columns = string.Join(", ", SqlDialect.SeasonCounterColumns.Select(column => $"`{column}`"));

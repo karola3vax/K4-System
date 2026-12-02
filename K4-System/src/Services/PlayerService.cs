@@ -178,6 +178,7 @@ internal sealed class PlayerService(
 		player.Rank = ranks is null ? null : new RankState(record.Points, ranks.ResolveRank(player, record.Points), record.Placement);
 		player.Stats = General.Modules.Stats ? new StatCounters(record.Stats) : null;
 		player.Playtime = General.Modules.Playtime ? new PlaytimeCounters(record.Playtime, now) : null;
+		player.ArchivedCounters = record.ArchivedCounters is { } archived && archived.Any(value => value != 0) ? archived : null;
 		player.LastPersonalRankResetUtc = record.LastPersonalRankResetUtc;
 		player.Profile = General.Modules.Profiles ? new PlayerProfile(record.WeaponKills, record.Showcase) : null;
 		player.Season = seasons is null ? null : record.Season;

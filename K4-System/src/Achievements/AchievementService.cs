@@ -22,10 +22,26 @@ internal sealed class AchievementService(
 {
 	public IReadOnlyList<AchievementDefinition> All => achievements;
 
-	public static AchievementCounters CountersOf(K4Player player) => new(
-		player.Stats?.ToArray(),
-		player.Playtime?[PlaytimeField.All],
-		player.Missions?.Streak);
+	/// <summary>All-time totals: this season's numbers plus every earlier season that ended with "reset all".</summary>
+	public static AchievementCounters CountersOf(K4Player player)
+		=> AllTime(player.Stats?.ToArray(), player.Playtime?[PlaytimeField.All], player.Missions?.Streak, player.ArchivedCounters);
+
+	/// <param name="archived">Archived stats then playtime (k4stats then k4times column order), or null.</param>
+	internal static AchievementCounters AllTime(int[]? stats, int? playtime, int? streak, int[]? archived)
+	{
+		if (archived is not null)
+		{
+			if (stats is not null)
+			{
+				stats = (int[])stats.Clone();
+				for (int i = 0; i < stats.Length; i++)
+					stats[i] = Domain.PointMath.AddClamped(stats[i], archived[i]);
+			}
+			if (playtime is int seconds)
+				playtime = Domain.PointMath.AddClamped(seconds, archived[StatColumns.Names.Count + (int)PlaytimeField.All]);
+		}
+		return new(stats, playtime, streak);
+	}
 
 	/// <summary>
 	/// Gives a freshly loaded player their stored unlocks. Goals they already reached unlock quietly, without points or
