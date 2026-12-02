@@ -94,7 +94,67 @@ UPDATE `k4seasonstate` SET `season` = '2026-11-01' WHERE `id` = 1;
 
 Replace `2026-11-01` with the season you want back (its start date; `!season` and the Top tab show the month). Points earned after the reset are lost by this. Rank reward claims are not restored; rewards are earned again as players reach their ranks.
 
-With `"reset": "all"`, the season's stats and playtime are in `k4seasonstats` and its weapon kills in `k4seasonweapons`. To put them back as well, copy that season's rows over `k4stats`, `k4times` and `k4weaponkills` the same way, column by column.
+With `"reset": "all"`, the season's stats and playtime are in `k4seasonstats` and its weapon kills in `k4seasonweapons`. Undoing such a season end needs these steps too, in the same stop of the servers, right after the ones above. Stats earned after the reset are lost by this, like points.
+
+```sql
+UPDATE `k4stats` SET
+  `kills` = (SELECT a.`kills` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `firstblood` = (SELECT a.`firstblood` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `deaths` = (SELECT a.`deaths` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `assists` = (SELECT a.`assists` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `shoots` = (SELECT a.`shoots` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `hits_taken` = (SELECT a.`hits_taken` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `hits_given` = (SELECT a.`hits_given` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `headshots` = (SELECT a.`headshots` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `chest_hits` = (SELECT a.`chest_hits` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `stomach_hits` = (SELECT a.`stomach_hits` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `left_arm_hits` = (SELECT a.`left_arm_hits` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `right_arm_hits` = (SELECT a.`right_arm_hits` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `left_leg_hits` = (SELECT a.`left_leg_hits` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `right_leg_hits` = (SELECT a.`right_leg_hits` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `neck_hits` = (SELECT a.`neck_hits` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `unused_hits` = (SELECT a.`unused_hits` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `gear_hits` = (SELECT a.`gear_hits` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `special_hits` = (SELECT a.`special_hits` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `grenades` = (SELECT a.`grenades` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `mvp` = (SELECT a.`mvp` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `round_win` = (SELECT a.`round_win` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `round_lose` = (SELECT a.`round_lose` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `game_win` = (SELECT a.`game_win` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `game_lose` = (SELECT a.`game_lose` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `rounds_overall` = (SELECT a.`rounds_overall` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `rounds_ct` = (SELECT a.`rounds_ct` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `rounds_t` = (SELECT a.`rounds_t` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `bomb_planted` = (SELECT a.`bomb_planted` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `bomb_defused` = (SELECT a.`bomb_defused` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `hostage_rescued` = (SELECT a.`hostage_rescued` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `hostage_killed` = (SELECT a.`hostage_killed` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `noscope_kill` = (SELECT a.`noscope_kill` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `penetrated_kill` = (SELECT a.`penetrated_kill` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `thrusmoke_kill` = (SELECT a.`thrusmoke_kill` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `flashed_kill` = (SELECT a.`flashed_kill` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `dominated_kill` = (SELECT a.`dominated_kill` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `revenge_kill` = (SELECT a.`revenge_kill` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`),
+  `assist_flash` = (SELECT a.`assist_flash` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4stats`.`steam_id`)
+WHERE `steam_id` IN (SELECT `steam_id` FROM `k4seasonstats` WHERE `season` = '2026-11-01');
+
+UPDATE `k4times` SET
+  `all` = (SELECT a.`all` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4times`.`steam_id`),
+  `ct` = (SELECT a.`ct` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4times`.`steam_id`),
+  `t` = (SELECT a.`t` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4times`.`steam_id`),
+  `spec` = (SELECT a.`spec` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4times`.`steam_id`),
+  `alive` = (SELECT a.`alive` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4times`.`steam_id`),
+  `dead` = (SELECT a.`dead` FROM `k4seasonstats` a WHERE a.`season` = '2026-11-01' AND a.`steam_id` = `k4times`.`steam_id`)
+WHERE `steam_id` IN (SELECT `steam_id` FROM `k4seasonstats` WHERE `season` = '2026-11-01');
+
+DELETE FROM `k4weaponkills` WHERE `steam_id` IN (SELECT `steam_id` FROM `k4seasonstats` WHERE `season` = '2026-11-01');
+INSERT INTO `k4weaponkills` (`steam_id`, `weapon`, `kills`)
+  SELECT `steam_id`, `weapon`, `kills` FROM `k4seasonweapons` WHERE `season` = '2026-11-01';
+
+-- Last: the season is running again, so its archive copy goes.
+DELETE FROM `k4seasonstats` WHERE `season` = '2026-11-01';
+DELETE FROM `k4seasonweapons` WHERE `season` = '2026-11-01';
+```
 
 ## Tables
 

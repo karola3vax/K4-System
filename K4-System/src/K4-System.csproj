@@ -64,6 +64,10 @@
     </ItemGroup>
     <RemoveDir Directories="@(UnusedRuntimeDirectories)" />
   </Target>
+  <!-- The package carries K4's licence and the licences of the libraries it bundles. -->
+  <Target Name="CopyLicensesToOutput" AfterTargets="Build" Condition="'$(Configuration)'=='Release'">
+    <Copy SourceFiles="../../LICENSE.md;../../THIRD_PARTY_NOTICES.md" DestinationFolder="./bin/K4-System/" />
+  </Target>
   <Target Name="CopySharedApiToOutput" AfterTargets="Build" Condition="'$(Configuration)'=='Release'">
     <Copy SourceFiles="../../K4-SharedApi/src/bin/$(Configuration)/$(TargetFramework)/K4-SharedApi.dll"
       DestinationFolder="./bin/K4-System/shared/K4-SharedApi/" />

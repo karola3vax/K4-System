@@ -14,26 +14,22 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 internal sealed class SqlPlayerStore
 {
-	private const int SchemaVersion = 2;
+	private const int SchemaVersion = 3;
 
 	private readonly SqlDialect dialect;
 	private readonly TableNames tables;
 	private readonly bool levelRanks;
-	private readonly bool seasonResetsStats;
 	private readonly ILogger logger;
 
 	private readonly string statsUpsert;
 	private readonly string timesUpsert;
 	private readonly string loadSelect;
 
-	/// <param name="seasonResetsStats">seasons.reset "all": stats, playtime and weapon kills captured in an ended season are
-	/// not written over the reset, like points.</param>
-	public SqlPlayerStore(SqlDialect dialect, TableNames tables, bool levelRanks, ILogger logger, bool seasonResetsStats = false)
+	public SqlPlayerStore(SqlDialect dialect, TableNames tables, bool levelRanks, ILogger logger)
 	{
 		this.dialect = dialect;
 		this.tables = tables;
 		this.levelRanks = levelRanks;
-		this.seasonResetsStats = seasonResetsStats;
 		this.logger = logger;
 
 		statsUpsert = BuildCounterUpsert(tables.Stats, StatColumns.Names, "s");
@@ -145,6 +141,19 @@ internal sealed class SqlPlayerStore
 			}
 		}
 
+		if (version < 3)
+		{
+			try
+			{
+				await MigrateSeasonStatsIndexAsync(connection);
+			}
+			catch (Exception ex)
+			{
+				indexReady = false;
+				logger.LogWarning("Could not add the player index to the season stats table; it will be retried on the next start: {ErrorMessage}", ex.Message);
+			}
+		}
+
 		if (version < SchemaVersion && indexReady)
 		{
 			await connection.ExecuteAsync(
@@ -184,6 +193,16 @@ internal sealed class SqlPlayerStore
 
 		await connection.ExecuteAsync(dialect.CreateIndex(tables.Ranks, index, "points"));
 		logger.LogInformation("Added a points index to the ranks table for faster leaderboard lookups.");
+	}
+
+	// 8.2.2: every player join adds up their archived seasons, which needs an index on steam_id.
+	private async Task MigrateSeasonStatsIndexAsync(DbConnection connection)
+	{
+		string index = IndexName(tables.SeasonStats, "steam_id");
+		if (await dialect.IndexExistsAsync(connection, tables.SeasonStats, index))
+			return;
+
+		await connection.ExecuteAsync(dialect.CreateIndex(tables.SeasonStats, index, "steam_id"));
 	}
 
 	// The table (or index) a CREATE statement makes: its first `quoted` name.
@@ -256,8 +275,8 @@ internal sealed class SqlPlayerStore
 		// Every finished "reset all" season added up, so achievements keep counting all-time totals.
 		int[] archivedCounters = new int[SqlDialect.SeasonCounterColumns.Count];
 		await using (DbDataReader totals = await connection.ExecuteReaderAsync(
-			$"SELECT {string.Join(", ", SqlDialect.SeasonCounterColumns.Select(column => $"SUM(`{column}`)"))} FROM `{tables.SeasonStats}` WHERE `steam_id` = @SteamId;",
-			parameters, transaction))
+			$"SELECT {string.Join(", ", SqlDialect.SeasonCounterColumns.Select(column => $"SUM(`{column}`)"))} FROM `{tables.SeasonStats}` WHERE `steam_id` = @SteamId AND (@Season IS NULL OR `season` <> @Season);",
+			new { parameters.SteamId, Season = season }, transaction))
 		{
 			if (await totals.ReadAsync())
 			{
@@ -340,7 +359,9 @@ internal sealed class SqlPlayerStore
 			{
 				string steamId = Id(snapshot.SteamId);
 				bool currentSeason = IsCurrentSeason(snapshot, storedSeason);
-				bool countersCurrent = currentSeason || (!seasonResetsStats && !await WasArchivedAsync(snapshot.Season!));
+				// Stats captured in an ended season are written unless that season's end archived them ("reset all"),
+				// whatever this server's own setting says.
+				bool countersCurrent = currentSeason || !await WasArchivedAsync(snapshot.Season!);
 
 				if (snapshot.RankName is not null && currentSeason)
 				{

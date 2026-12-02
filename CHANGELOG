@@ -1,3 +1,10 @@
+-- 2026.12.02 - V8.2.2
+
+- fix: A server set to `"reset": "all"` no longer clears its online players' stats when another server sharing the database ended the season with `"points"`. Only a season whose stats were really saved and reset clears them
+- fix: After undoing a season end, achievement progress no longer counts that season twice. docs/seasons.md now has every step to undo a `"reset": "all"` season end
+- perf: Players with many past seasons join faster
+- setup: The release package now includes K4-System's licence and a list of the bundled libraries and their licences (THIRD_PARTY_NOTICES.md)
+
 -- 2026.12.02 - V8.2.1
 
 - fix: A `seasons.start-date` further ahead than one season length no longer ends the running season at once. The running season now continues until the start date, and the day seasons begin there

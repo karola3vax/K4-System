@@ -179,8 +179,9 @@ internal sealed class SeasonService(
 		player.Rank.Points = config.Ranks.StartPoints;
 		player.Rank.RoundPoints = 0;
 		player.Rank.RoundReasons.Clear();
-		// The database decides: another server may have ended it with "reset all" while this one says "points".
-		if (config.Seasons.ResetsStats || statsReset.Contains(ended!))
+		// The database decides, both ways: another server may have ended it with "reset all" while this one says "points",
+		// or with "points" while this one says "all". Only a season whose stats were archived resets them.
+		if (statsReset.Contains(ended!))
 			player.ArchiveAndResetCounters(DateTime.UtcNow);
 		if (player.IsValid)
 			ranks.RefreshRank(player, announce: false, allowRewards: false);

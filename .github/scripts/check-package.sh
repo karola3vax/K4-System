@@ -8,7 +8,7 @@ for f in \
   plugins/K4-System/Microsoft.Data.Sqlite.dll plugins/K4-System/SQLitePCLRaw.core.dll plugins/K4-System/SQLitePCLRaw.provider.e_sqlite3.dll \
   plugins/K4-System/runtimes/linux-x64/native/libe_sqlite3.so plugins/K4-System/runtimes/win-x64/native/e_sqlite3.dll \
   plugins/K4-System/MaxMind.GeoIP2.dll plugins/K4-System/MaxMind.Db.dll \
-  shared/K4-SharedApi/K4-SharedApi.dll; do
+  shared/K4-SharedApi/K4-SharedApi.dll LICENSE.md THIRD_PARTY_NOTICES.md; do
   test -f "$P/$f" || { echo "Missing $f" >&2; exit 1; }
 done
 

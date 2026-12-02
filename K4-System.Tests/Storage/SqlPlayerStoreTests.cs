@@ -274,7 +274,7 @@ public sealed class SqlPlayerStoreTests
 		await store.InitializeAsync();
 		await store.InitializeAsync();
 
-		Assert.Equal(2, await db.ScalarAsync<int>($"SELECT `version` FROM `{db.Tables.Schema}` WHERE `id` = 1;"));
+		Assert.Equal(3, await db.ScalarAsync<int>($"SELECT `version` FROM `{db.Tables.Schema}` WHERE `id` = 1;"));
 		Assert.Equal(1, await db.ScalarAsync<int>($"SELECT COUNT(*) FROM `{db.Tables.Schema}`;"));
 	}
 
