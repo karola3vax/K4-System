@@ -18,7 +18,7 @@ Updating never resets anyone. The month you install 7.0 in is the first season, 
 | Rank, back to the starting rank | Missions, the mission streak |
 | Rank reward claims, so rewards can be earned again | Weapon kills and the achievements shown on profiles |
 
-That is the default, `"reset": "points"`. With `"reset": "all"`, stats, playtime and weapon kills move to the left column too: they are saved for the season, then start from zero.
+That is the default, `"reset": "points"`. With `"reset": "all"`, stats, playtime and weapon kills move to the left column too: they are saved for the season, then start from zero. With `"reset": "none"`, points and ranks stay as well, see [Ranks that last](#ranks-that-last).
 
 In the last 3 days of a season, players are told when it ends as they join. When it ends, everyone online gets a chat line and, with the panel, a pop-up. `!season` shows the current season and how long is left.
 
@@ -38,7 +38,7 @@ Rank rewards can be earned again in every season, so a reward's server command r
 | --- | --- |
 | `length-days` | `0` (the default): a calendar month, from the 1st. Any other number, 1 to 365: each season runs that many days |
 | `start-date` | With `length-days`: the day the day seasons start, such as `"2026-12-15"`. Until then the running season simply continues; from then on a new season starts every `length-days` days. Empty: each season runs `length-days` days from the day it started |
-| `reset` | `"points"` (the default): points, ranks and rank reward claims start over. `"all"`: stats, playtime and weapon kills start over too |
+| `reset` | `"points"` (the default): points, ranks and rank reward claims start over. `"all"`: stats, playtime and weapon kills start over too. `"none"`: points and ranks stay, and a separate season score starts over |
 
 Examples:
 
@@ -56,6 +56,41 @@ Use the same `seasons` settings on every server sharing a database, and update e
 A `"reset": "all"` season end saves and clears every player's stats in one step, and other servers sharing the database wait for it. On a large database, try it once on a copy first (end a season with `css_k4_season end` on a test server pointed at the copy) to see how long it takes.
 
 To go back to a version before 8.2.0, remove the `seasons` section from `k4-system.jsonc` first. Older versions do not know it and stop tracking until it is removed. The database works with older versions as it is.
+
+## Ranks that last
+
+```jsonc
+"seasons": {
+  "reset": "none"
+}
+```
+
+With this, a season end takes nothing away from a player's total. Every player has two numbers:
+
+- **Points**, over all seasons. They decide the rank and its rewards, and never start over.
+- **Season score**, the points earned this season. It decides the season leaderboard and goes back to `ranks.start-points` when a new season starts.
+
+Kills, missions, duels and everything else that gives or takes points counts for both. Neither goes below zero.
+
+| Where | What it shows |
+| --- | --- |
+| Leaderboard tab | The running season first. One step newer is "All time", one step older the past seasons |
+| Home tab | The rank and total points, and the season's top players |
+| `!top`, `!top all` | The season, and all time (in chat, when the panel is off) |
+| `!rank`, `!profile` in chat | Total points with the all-time position, and the season score with the season position |
+| `!rank` with `commands.rank-to-everyone` | Total points and the all-time position |
+| Position tags such as `#1` | The season position |
+
+Good to know:
+
+- Turning it on in the middle of a season keeps that season going: the points earned in it so far are its score. Points that earlier season ends already took away are not added back.
+- Rank rewards are earned once, because ranks no longer start over.
+- `css_givepoints` and `css_removepoints` change both numbers. `css_setpoints` changes only the total, so you can give someone an old rank back without putting them on top of the season. A rank reset clears both.
+- Other plugins read and set the total points. A change they make counts for the season too.
+- Every server sharing a database needs 8.3.0 or later and the same `seasons` settings. The server that ends the season decides what resets.
+- Switching back to `"points"` or `"all"` brings the old behavior back: the next season end resets everyone's points and rank, including those collected over many seasons.
+
+To go back to a version before 8.3.0, set `reset` to `"points"` first. Older versions do not know `"none"`, and their next season end resets points and ranks.
 
 ## Commands
 
@@ -75,7 +110,7 @@ Use the same `modules.seasons` setting on every server that shares a database. A
 
 ## Turning seasons off
 
-Set `modules.seasons` to `false`. Points then keep growing as before 7.0. Finished seasons stay in the database. Turning seasons on again later ends the stored season at once if its month is over.
+Set `modules.seasons` to `false`. Points then keep growing as before 7.0. With `"reset": "none"`, the leaderboard shows total points while seasons are off. Finished seasons stay in the database. Turning seasons on again later ends the stored season at once if its month is over.
 
 ## Undoing a reset
 
@@ -84,6 +119,7 @@ Every season's final points are in the `k4seasons` table (with your table prefix
 ```sql
 UPDATE `k4ranks` SET
   `points` = (SELECT s.`points` FROM `k4seasons` s WHERE s.`season` = '2026-11-01' AND s.`steam_id` = `k4ranks`.`steam_id`),
+  `season_points` = (SELECT s.`points` FROM `k4seasons` s WHERE s.`season` = '2026-11-01' AND s.`steam_id` = `k4ranks`.`steam_id`),
   `rank` = (SELECT s.`rank` FROM `k4seasons` s WHERE s.`season` = '2026-11-01' AND s.`steam_id` = `k4ranks`.`steam_id`)
 WHERE `steam_id` IN (SELECT `steam_id` FROM `k4seasons` WHERE `season` = '2026-11-01');
 
@@ -92,7 +128,7 @@ UPDATE `k4seasons` SET `points` = NULL, `rank` = NULL WHERE `season` = '2026-11-
 UPDATE `k4seasonstate` SET `season` = '2026-11-01' WHERE `id` = 1;
 ```
 
-Replace `2026-11-01` with the season you want back (its start date; `!season` and the Top tab show the month). Points earned after the reset are lost by this. Rank reward claims are not restored; rewards are earned again as players reach their ranks.
+Replace `2026-11-01` with the season you want back (its start date; `!season` and the Top tab show the month). Points earned after the reset are lost by this. If the season ended with `"reset": "none"`, points and ranks were never taken away: leave out the `points` and `rank` lines of the first statement, so only `season_points` is put back. Rank reward claims are not restored; rewards are earned again as players reach their ranks.
 
 With `"reset": "all"`, the season's stats and playtime are in `k4seasonstats` and its weapon kills in `k4seasonweapons`. Undoing such a season end needs these steps too, in the same stop of the servers, right after the ones above. Stats earned after the reset are lost by this, like points.
 
@@ -160,6 +196,8 @@ DELETE FROM `k4seasonweapons` WHERE `season` = '2026-11-01';
 
 | Table | Holds |
 | --- | --- |
+| `k4ranks` | `points`: the total that decides the rank. `season_points`: the season score (the same number unless `"reset": "none"`) |
+| `k4seasonskept` | The seasons that ended with `"reset": "none"` |
 | `k4seasonstate` | The current season (one row) |
 | `k4seasons` | One row per player and season: best points, and once the season ends, the final points and rank |
 | `k4seasonstats` | With `"reset": "all"`: one row per player and finished season, with every stats and playtime column as the season ended |

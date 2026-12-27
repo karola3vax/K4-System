@@ -385,6 +385,7 @@ internal sealed class K4Commands(
 
 			int before = player.Rank.Points;
 			ranks.SetPoints(player, config.Ranks.StartPoints, 0);
+			player.Rank.SeasonPoints = config.Ranks.StartPoints;
 			audit?.Record(player, before, cancelRewards ? PointAudit.SelfReset : PointAudit.Reset, actor);
 			resetAny = true;
 		}
@@ -542,7 +543,8 @@ internal sealed class K4Commands(
 			switch (command)
 			{
 				case PointCommand.Set:
-					ranks.SetPoints(target, amount, state.RoundPoints);
+					// Setting a total, such as giving an old rank back, must not put the player on top of the season.
+					ranks.SetPoints(target, amount, state.RoundPoints, season: false);
 					if (callerName != "SERVER")
 						chat.TellAll("admin.set-points", targetName, amount, callerName);
 					break;
@@ -673,14 +675,16 @@ internal sealed class K4Commands(
 
 		background.Run(async () =>
 		{
-			(int placement, int total) = await store.GetPlacementAndTotalAsync(steamId);
+			// Next to the player's total points stands their all-time place; the season place gets its own line.
+			(int placement, int total) = await store.GetPlacementAndTotalAsync(steamId, allTime: true);
+			int seasonPlacement = config.HasSeasonScore ? (await store.GetPlacementAndTotalAsync(steamId)).Placement : 0;
 			gameThread.Post(() =>
 			{
 				// With "rank-to-everyone" the player reads the same public line as everyone else, like LVL Ranks.
 				if (everyone)
 					AnnounceRank(steamId, placement, total);
 				else
-					PrintRank(steamId, placement, total);
+					PrintRank(steamId, placement, total, seasonPlacement);
 			});
 		}, "Preparing rank information");
 	}
@@ -704,7 +708,7 @@ internal sealed class K4Commands(
 		}
 	}
 
-	private void PrintRank(ulong steamId, int placement, int total)
+	private void PrintRank(ulong steamId, int placement, int total, int seasonPlacement)
 	{
 		K4Player? player = players.Get(steamId);
 		RankState? state = player?.Rank;
@@ -729,6 +733,8 @@ internal sealed class K4Commands(
 		}
 
 		chat.TellLine(controller, "rank.position", placement, total);
+		if (config.HasSeasonScore)
+			chat.TellLine(controller, "season.standing", state.SeasonPoints, seasonPlacement, total);
 	}
 
 	private ChatMenu BuildRanksMenu(CCSPlayerController viewer)
@@ -802,7 +808,9 @@ internal sealed class K4Commands(
 		if (!guard.Check(player, info, CommandUsage.CLIENT_ONLY) || LoadedPlayer(player!, info) is not K4Player k4player || !TryStartExpensiveCommand(k4player, info))
 			return;
 
-		int count = int.TryParse(info.ArgByIndex(1), out int parsed) ? Math.Clamp(parsed, 1, 25) : 5;
+		// "!top all [count]": the all-time list, when the season has its own.
+		bool allTime = config.HasSeasonScore && info.ArgByIndex(1).Equals("all", StringComparison.OrdinalIgnoreCase);
+		int count = int.TryParse(info.ArgByIndex(allTime ? 2 : 1), out int parsed) ? Math.Clamp(parsed, 1, 25) : 5;
 		ulong steamId = k4player.SteamId;
 
 		// Save everyone first so the list includes the latest points, at most every few seconds for the whole server.
@@ -817,15 +825,15 @@ internal sealed class K4Commands(
 		background.Run(async () =>
 		{
 			await saved;
-			List<TopEntry> top = await store.GetTopAsync(count);
-			gameThread.Post(() => PrintTop(steamId, count, top));
+			List<TopEntry> top = await store.GetTopAsync(count, allTime);
+			gameThread.Post(() => PrintTop(steamId, allTime, top));
 		}, "Preparing the top list");
 	}
 
 	private static readonly TimeSpan TopSaveInterval = TimeSpan.FromSeconds(10);
 	private DateTime lastTopSaveUtc = DateTime.MinValue;
 
-	private void PrintTop(ulong steamId, int count, List<TopEntry> top)
+	private void PrintTop(ulong steamId, bool allTime, List<TopEntry> top)
 	{
 		K4Player? player = players.Get(steamId);
 		if (player is null || !player.IsValid || !player.IsHuman || ranks is null)
@@ -837,12 +845,12 @@ internal sealed class K4Commands(
 			return;
 		}
 
-		chat.Tell(player.Controller, "top.title", top.Count);
+		chat.Tell(player.Controller, allTime ? "top.title-all" : "top.title", top.Count);
 
 		for (int i = 0; i < top.Count; i++)
 		{
 			TopEntry entry = top[i];
-			RankDefinition rank = ranks.Ladder.FindByName(entry.Rank) ?? ranks.Ladder.ResolveIgnoringPermissions(entry.Points);
+			RankDefinition rank = ranks.Ladder.FindByName(entry.Rank) ?? ranks.Ladder.ResolveIgnoringPermissions(entry.RankPoints ?? entry.Points);
 			chat.TellLine(player.Controller, "top.line", i + 1, rank.Color, rank.Name, entry.Name, entry.Points);
 		}
 	}
@@ -1012,7 +1020,9 @@ internal sealed class K4Commands(
 
 		PlayerRecord record = profile.Record;
 		if (ranks is not null)
-			chat.TellLine(reader, "profile.rank", profile.Rank, record.Points, record.Placement, profile.Total);
+			chat.TellLine(reader, "profile.rank", profile.Rank, record.Points, profile.AllTimePlacement, profile.Total);
+		if (config.HasSeasonScore)
+			chat.TellLine(reader, "season.standing", record.SeasonPoints, record.Placement, profile.Total);
 
 		if (General.Modules.Stats)
 		{

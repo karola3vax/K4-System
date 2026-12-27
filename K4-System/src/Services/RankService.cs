@@ -77,7 +77,7 @@ internal sealed class RankService(
 			amount = PointMath.Scale(amount, multiplier);
 
 		int oldPoints = state.Points;
-		state.Points = PointMath.AddToStored(oldPoints, amount);
+		state.AddPoints(amount);
 		int applied = state.Points - oldPoints;
 
 		// Points after the summary was printed (MVP, exit frags) get their own message instead of waiting a round.
@@ -145,13 +145,17 @@ internal sealed class RankService(
 	/// A manual change from an admin command, a reset, or the shared API. It ignores the game-mode
 	/// scoring rules and never prints a point message.
 	/// </summary>
-	public void SetPoints(K4Player player, int points, int? roundPoints = null)
+	/// <param name="season">Also moves the season score by the same difference.</param>
+	public void SetPoints(K4Player player, int points, int? roundPoints = null, bool season = true)
 	{
 		RankState? state = player.Rank;
 		if (state is null || !player.IsValid || !player.IsHuman)
 			return;
 
+		int before = state.Points;
 		state.Points = PointMath.ClampStored(points);
+		if (season)
+			state.SeasonPoints = PointMath.AddToStored(state.SeasonPoints, state.Points - before);
 
 		if (roundPoints.HasValue)
 			state.RoundPoints = roundPoints.Value;
@@ -169,7 +173,7 @@ internal sealed class RankService(
 		if (state is null || amount <= 0 || !player.IsValid || !player.IsHuman)
 			return;
 
-		state.Points = PointMath.AddToStored(state.Points, amount);
+		state.AddPoints(amount);
 		RefreshRank(player, announce: true, allowRewards: true);
 	}
 
@@ -178,25 +182,28 @@ internal sealed class RankService(
 	/// works when the player has no pawn (spectating, or between maps); the rank catches up on the next spawn.
 	/// Pass refresh: false at map end or unload, when the player's entities must not be touched.
 	/// </summary>
-	public void CreditPoints(K4Player player, int amount, bool refresh = true)
+	/// <param name="notForSeason">The part of the amount the season score does not get: a stake it never paid.</param>
+	public void CreditPoints(K4Player player, int amount, bool refresh = true, int notForSeason = 0)
 	{
 		if (player.Rank is not RankState state || amount <= 0 || !player.IsHuman)
 			return;
 
-		state.Points = PointMath.AddToStored(state.Points, amount);
+		state.Receive(amount, notForSeason);
 		if (refresh && player.IsValid)
 			RefreshRank(player, announce: true, allowRewards: true);
 	}
 
 	/// <summary>Holds points back, such as a duel stake. Like <see cref="CreditPoints"/>, it works without a pawn.</summary>
-	public void DebitPoints(K4Player player, int amount)
+	/// <returns>The part of the amount the season score was too low to pay.</returns>
+	public int DebitPoints(K4Player player, int amount)
 	{
 		if (player.Rank is not RankState state || amount <= 0 || !player.IsHuman)
-			return;
+			return 0;
 
-		state.Points = PointMath.AddToStored(state.Points, -amount);
+		int unpaid = state.PayStake(amount);
 		if (player.IsValid)
 			RefreshRank(player, announce: false, allowRewards: false);
+		return unpaid;
 	}
 
 	/// <summary>Recomputes the rank, then syncs rank permissions and the clan tag.</summary>

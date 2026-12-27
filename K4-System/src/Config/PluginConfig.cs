@@ -20,6 +20,10 @@ public sealed class PluginConfig
 	[JsonPropertyName("modules")]
 	public ModuleSettings Modules { get; set; } = new();
 
+	/// <summary>Ranks and points last over seasons, and the leaderboard shows a separate season score (seasons.reset "none").</summary>
+	[JsonIgnore]
+	internal bool HasSeasonScore => Modules.Ranks && Modules.Seasons && Seasons.KeepsRanks;
+
 	[JsonPropertyName("tracking")]
 	public TrackingSettings Tracking { get; set; } = new();
 
@@ -338,6 +342,7 @@ public sealed class SeasonSettings
 {
 	public const string ResetPoints = "points";
 	public const string ResetAll = "all";
+	public const string ResetNone = "none";
 
 	/// <summary>0: a calendar month, from the 1st. Otherwise the number of days a season runs, such as 7, 14 or 30.</summary>
 	[JsonPropertyName("length-days")]
@@ -347,7 +352,8 @@ public sealed class SeasonSettings
 	[JsonPropertyName("start-date")]
 	public string StartDate { get; set; } = "";
 
-	/// <summary>"points": points, ranks and rank reward claims. "all": also stats, playtime and weapon kills, saved per season first.</summary>
+	/// <summary>"points": points, ranks and rank reward claims. "all": also stats, playtime and weapon kills, saved per season first.
+	/// "none": points and ranks stay; only the separate season score starts over.</summary>
 	[JsonPropertyName("reset")]
 	public string Reset { get; set; } = ResetPoints;
 
@@ -357,6 +363,9 @@ public sealed class SeasonSettings
 
 	[JsonIgnore]
 	public bool ResetsStats => Reset == ResetAll;
+
+	[JsonIgnore]
+	public bool KeepsRanks => Reset == ResetNone;
 }
 
 /// <summary>What a map allows. Every value is optional; a missing one is detected by K4.</summary>

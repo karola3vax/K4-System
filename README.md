@@ -82,7 +82,7 @@ Players type `!k4` to see what they can do. For the clickable menu, add Workshop
 | [Commands and permissions](docs/commands.md) | Player commands, admin commands, permissions |
 | [Missions](docs/missions.md) | How missions work, every mission type, map rules, the weekly mission |
 | [Achievements](docs/achievements.md) | Long-term goals with one-time rewards, the achievement list, your own achievements |
-| [Seasons](docs/seasons.md) | Monthly or custom-length seasons, what a season end resets, past season results, ending a season early, undoing a reset |
+| [Seasons](docs/seasons.md) | Monthly or custom-length seasons, what a season end resets, ranks that last over seasons, past season results, ending a season early, undoing a reset |
 | [Profiles](docs/profiles.md) | Player profiles, favorite weapon, choosing achievements to show |
 | [Panel guide](panorama/README.md) | Setting up the clickable in-game menu and the Workshop addon |
 | [Common problems](docs/troubleshooting.md) | What to check when something does not work |

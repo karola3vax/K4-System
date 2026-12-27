@@ -165,7 +165,7 @@ internal sealed class PanoramaHud
 		/// <summary>The Leaderboard shows the rank list instead of the players.</summary>
 		public bool RankList { get; set; }
 
-		/// <summary>0 shows the current season; 1 and up the finished seasons, newest first.</summary>
+		/// <summary><see cref="AllTime"/> shows all time; 0 the current season; 1 and up the finished seasons, newest first.</summary>
 		public int Season { get; set; }
 
 		public AchievementFilter Filter { get; set; }
@@ -241,6 +241,8 @@ internal sealed class PanoramaHud
 	private readonly HudWrites sent;
 
 	private readonly Dictionary<int, Cached<List<TopEntry>>> topCache = [];
+	private Cached<List<TopEntry>>? allTimeTop;
+	private readonly Dictionary<ulong, Cached<(int Placement, int Total)>> allTimePlaces = [];
 	private readonly Dictionary<ulong, Cached<(int Placement, int Total)>> placementCache = [];
 	private readonly Dictionary<ulong, Cached<ProfileRecord?>> profileCache = [];
 
@@ -328,6 +330,8 @@ internal sealed class PanoramaHud
 		promotions.Clear();
 		sent.Forget();
 		placementCache.Clear();
+		allTimeTop = null;
+		allTimePlaces.Clear();
 		profileCache.Clear();
 		plugin.AddTimer(1.0f, () => gameThread.PostWorldUpdate(() => EnsureLayout()));
 	}
@@ -479,6 +483,8 @@ internal sealed class PanoramaHud
 	{
 		topCache.Clear();
 		placementCache.Clear();
+		allTimeTop = null;
+		allTimePlaces.Clear();
 		profileCache.Clear();
 		finishedSeasons = null;
 		seasonTopCache.Clear();
@@ -621,7 +627,7 @@ internal sealed class PanoramaHud
 				return SwitchList(state, rankList: false);
 			case "k4-lb-tab-ranks":
 				return SwitchList(state, rankList: true);
-			case "k4-lb-newer" when state.Season > 0:
+			case "k4-lb-newer" when state.Season > (config.HasSeasonScore ? AllTime : 0):
 				state.Season--;
 				return true;
 			case "k4-lb-older" when finishedSeasons is not null && state.Season < finishedSeasons.Count:
@@ -1348,7 +1354,7 @@ internal sealed class PanoramaHud
 		if (!show)
 			return;
 		pen.Var("k4-h-me", "pos", Place(placed.Placement));
-		pen.Var("k4-h-me", "points", Text(player, "hud.points", Number(player.Rank!.Points)));
+		pen.Var("k4-h-me", "points", Text(player, "hud.points", Number(Score(player.Rank!))));
 	}
 
 	private void DrawMissionCard(HudPen pen, string card, K4Player player, MissionProgress mission)
@@ -1407,7 +1413,7 @@ internal sealed class PanoramaHud
 	}
 
 	private RankDefinition ResolveRank(TopEntry entry)
-		=> ranks!.Ladder.FindByName(entry.Rank) ?? ranks.Ladder.ResolveIgnoringPermissions(entry.Points);
+		=> ranks!.Ladder.FindByName(entry.Rank) ?? ranks.Ladder.ResolveIgnoringPermissions(entry.RankPoints ?? entry.Points);
 
 	// ---------------------------------------------------------------- missions
 
@@ -1737,17 +1743,24 @@ internal sealed class PanoramaHud
 		DrawStandings(player, state, pen, view);
 	}
 
+	/// <summary>The leaderboard step before the running season: everyone's points over all seasons (seasons.reset "none").</summary>
+	private const int AllTime = -1;
+
+	/// <summary>What the live leaderboard counts for a player.</summary>
+	private int Score(RankState rank) => config.HasSeasonScore ? rank.SeasonPoints : rank.Points;
+
 	private void DrawSeasonSwitch(K4Player player, HudState state, HudPen pen, string view, CultureInfo language)
 	{
 		if (seasons?.Current is string current)
 		{
 			int count = finishedSeasons?.Count ?? 0;
-			state.Season = Math.Clamp(state.Season, 0, count);
-			pen.Var(view, "season", state.Season == 0 ? SeasonClock.Name(current, language, seasons.Length) : SeasonClock.Name(finishedSeasons![state.Season - 1], language, seasons.Length));
-			pen.Var(view, "status", state.Season == 0
+			int first = config.HasSeasonScore ? AllTime : 0;
+			state.Season = Math.Clamp(state.Season, first, count);
+			pen.Var(view, "season", state.Season == AllTime ? Text(player, "hud.all-time") : state.Season == 0 ? SeasonClock.Name(current, language, seasons.Length) : SeasonClock.Name(finishedSeasons![state.Season - 1], language, seasons.Length));
+			pen.Var(view, "status", state.Season == AllTime ? "" : state.Season == 0
 				? Text(player, "hud.season-live", seasons.TimeLeft(player.Controller, current))
 				: Text(player, "hud.season-final"));
-			pen.Flag("k4-lb-newer", "k4-disabled", state.Season == 0);
+			pen.Flag("k4-lb-newer", "k4-disabled", state.Season <= first);
 			pen.Flag("k4-lb-older", "k4-disabled", state.Season >= count);
 		}
 		else
@@ -1769,13 +1782,13 @@ internal sealed class PanoramaHud
 			{
 				bool has = i < top.Count;
 				state.LeaderboardIds[i] = has ? top[i].SteamId : 0;
-				state.LeaderboardDuel[i] = has && state.Season == 0 && CanChallengeNow(player, top[i].SteamId);
+				state.LeaderboardDuel[i] = has && state.Season <= 0 && CanChallengeNow(player, top[i].SteamId);
 				if (!has)
 					continue;
 				TopEntry entry = top[i];
 				RankDefinition rank = ResolveRank(entry);
 				rows.Add(new LeaderboardRow(Number(i + 1), entry.Name, rank.Name, Number(entry.Points), Emblem(rank), i + 1,
-					state.Season == 0 && entry.SteamId == player.SteamId, state.LeaderboardDuel[i]));
+					state.Season <= 0 && entry.SteamId == player.SteamId, state.LeaderboardDuel[i]));
 			}
 			int more = NotShown(total, LeaderboardRows);
 			PaintLeaderboard(pen, rows, config.Modules.Profiles, more > 0 ? Text(player, "hud.more", Number(more)) : "");
@@ -1798,6 +1811,7 @@ internal sealed class PanoramaHud
 		}
 
 		ulong steamId = player.SteamId;
+		bool allTime = state.Season == AllTime;
 		void DrawLive(List<TopEntry> top, (int Placement, int Total) me)
 		{
 			Draw(top, me.Total);
@@ -1809,8 +1823,24 @@ internal sealed class PanoramaHud
 				pen.Var("k4-lb-me", "pos", Number(me.Placement));
 				pen.Var("k4-lb-me", "name", player.Name);
 				pen.Var("k4-lb-me", "rank", own.Rank.Name);
-				pen.Var("k4-lb-me", "points", Number(own.Points));
+				pen.Var("k4-lb-me", "points", Number(allTime ? own.Points : Score(own)));
 			}
+		}
+
+		if (allTime)
+		{
+			if (allTimeTop is { Fresh: true } known && allTimePlaces.TryGetValue(steamId, out Cached<(int Placement, int Total)>? place) && place.Fresh)
+			{
+				DrawLive(known.Value, place.Value);
+				return;
+			}
+
+			Later(player, state, async () => (Top: await store.GetTopAsync(LeaderboardRows, allTime: true), Me: await store.GetPlacementAndTotalAsync(steamId, allTime: true)), result =>
+			{
+				allTimeTop = new Cached<List<TopEntry>>(result.Top, DateTime.UtcNow);
+				allTimePlaces[steamId] = new Cached<(int Placement, int Total)>(result.Me, DateTime.UtcNow);
+			}, result => DrawLive(result.Top, result.Me), "Loading the all-time leaderboard");
+			return;
 		}
 
 		if (topCache.TryGetValue(LeaderboardRows, out Cached<List<TopEntry>>? top) && top.Fresh && CachedPlacement(steamId) is { } placed)

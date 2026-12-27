@@ -14,22 +14,25 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 internal sealed class SqlPlayerStore
 {
-	private const int SchemaVersion = 3;
+	private const int SchemaVersion = 4;
 
 	private readonly SqlDialect dialect;
 	private readonly TableNames tables;
 	private readonly bool levelRanks;
+	private readonly string scoreColumn;
 	private readonly ILogger logger;
 
 	private readonly string statsUpsert;
 	private readonly string timesUpsert;
 	private readonly string loadSelect;
 
-	public SqlPlayerStore(SqlDialect dialect, TableNames tables, bool levelRanks, ILogger logger)
+	/// <param name="seasonScore">Leaderboards count the season score instead of the points (seasons.reset "none").</param>
+	public SqlPlayerStore(SqlDialect dialect, TableNames tables, bool levelRanks, ILogger logger, bool seasonScore = false)
 	{
 		this.dialect = dialect;
 		this.tables = tables;
 		this.levelRanks = levelRanks;
+		scoreColumn = seasonScore ? "season_points" : "points";
 		this.logger = logger;
 
 		statsUpsert = BuildCounterUpsert(tables.Stats, StatColumns.Names, "s");
@@ -39,7 +42,8 @@ internal sealed class SqlPlayerStore
 				{string.Join(", ", StatColumns.Names.Select(column => $"s.`{column}`"))},
 				{string.Join(", ", PlaytimeColumns.Names.Select(column => $"t.`{column}`"))},
 				pr.`last_reset_at`,
-				(SELECT COUNT(*) FROM `{tables.Ranks}` better WHERE better.`points` > r.`points`) AS placement
+				(SELECT COUNT(*) FROM `{tables.Ranks}` better WHERE better.`{scoreColumn}` > r.`{scoreColumn}`) AS placement,
+				COALESCE(r.`season_points`, r.`points`) AS season_points
 			FROM `{tables.Ranks}` AS r
 			LEFT JOIN `{tables.Stats}` AS s ON r.`steam_id` = s.`steam_id`
 			LEFT JOIN `{tables.Times}` AS t ON r.`steam_id` = t.`steam_id`
@@ -126,6 +130,8 @@ internal sealed class SqlPlayerStore
 		if (version < 1)
 			await MigrateRewardCompletionAsync(connection);
 
+		await EnsureSeasonPointsAsync(connection);
+
 		bool indexReady = true;
 		if (version < 2)
 		{
@@ -154,6 +160,21 @@ internal sealed class SqlPlayerStore
 			}
 		}
 
+		if (version < 4)
+		{
+			try
+			{
+				string index = IndexName(tables.Ranks, "season_points");
+				if (!await dialect.IndexExistsAsync(connection, tables.Ranks, index))
+					await connection.ExecuteAsync(dialect.CreateIndex(tables.Ranks, index, "season_points"));
+			}
+			catch (Exception ex)
+			{
+				indexReady = false;
+				logger.LogWarning("Could not add the season points index to the ranks table; it will be retried on the next start: {ErrorMessage}", ex.Message);
+			}
+		}
+
 		if (version < SchemaVersion && indexReady)
 		{
 			await connection.ExecuteAsync(
@@ -163,6 +184,25 @@ internal sealed class SqlPlayerStore
 				$"UPDATE `{tables.Schema}` SET `version` = @Version WHERE `id` = 1;",
 				new { Version = SchemaVersion });
 		}
+	}
+
+	// 8.3: the season score. It starts as the points, so switching to "reset none" continues the running season.
+	// Every start fills empty ones, because an older server sharing the database adds players without it.
+	private async Task EnsureSeasonPointsAsync(DbConnection connection)
+	{
+		if (!await dialect.ColumnExistsAsync(connection, tables.Ranks, "season_points"))
+		{
+			try
+			{
+				await connection.ExecuteAsync(dialect.AddSeasonPointsColumn(tables.Ranks));
+			}
+			catch (Exception ex) when (dialect.IsDuplicateColumn(ex))
+			{
+				// Another server sharing this database added it at the same moment.
+			}
+		}
+
+		await connection.ExecuteAsync($"UPDATE `{tables.Ranks}` SET `season_points` = `points` WHERE `season_points` IS NULL;");
 	}
 
 	// 5.1: rewards remember whether their command ran. Claims from before 5.1 count as completed.
@@ -234,8 +274,8 @@ internal sealed class SqlPlayerStore
 
 		var parameters = new { SteamId = Id(steamId), Name = name, RankName = defaultRankName, StartPoints = startPoints };
 
-		await connection.ExecuteAsync($@"INSERT INTO `{tables.Ranks}` (`name`, `steam_id`, `rank`, `points`, `lastseen`)
-			VALUES (@Name, @SteamId, @RankName, @StartPoints, CURRENT_TIMESTAMP)
+		await connection.ExecuteAsync($@"INSERT INTO `{tables.Ranks}` (`name`, `steam_id`, `rank`, `points`, `season_points`, `lastseen`)
+			VALUES (@Name, @SteamId, @RankName, @StartPoints, @StartPoints, CURRENT_TIMESTAMP)
 			{dialect.UpsertClause("`steam_id`")} `name` = @Name, `lastseen` = CURRENT_TIMESTAMP;", parameters, transaction);
 
 		foreach (string table in new[] { tables.Stats, tables.Times })
@@ -322,8 +362,8 @@ internal sealed class SqlPlayerStore
 		DateTime? lastReset = dialect.ReadUtcDateTime(reader.IsDBNull(ordinal) ? null : reader.GetValue(ordinal));
 		ordinal++;
 
-		int placement = ReadInt(reader, ordinal) + 1;
-		return new PlayerRecord(points, stats, playtime, lastReset, placement, []);
+		int placement = ReadInt(reader, ordinal++) + 1;
+		return new PlayerRecord(points, stats, playtime, lastReset, placement, [], SeasonPoints: ReadInt(reader, ordinal));
 	}
 
 	private static int ReadInt(DbDataReader reader, int ordinal)
@@ -363,12 +403,21 @@ internal sealed class SqlPlayerStore
 				// whatever this server's own setting says.
 				bool countersCurrent = currentSeason || !await WasArchivedAsync(snapshot.Season!);
 
+				// "Reset none" never took the points away, so points captured before that end still count; the season score does not.
+				if (snapshot.RankName is not null && !currentSeason && await KeptRanksAsync(connection, transaction, snapshot.Season!))
+				{
+					await connection.ExecuteAsync(
+						$"UPDATE `{tables.Ranks}` SET `name` = @Name, `points` = @Points, `lastseen` = CURRENT_TIMESTAMP, `rank` = @Rank WHERE `steam_id` = @SteamId;",
+						new { snapshot.Name, SteamId = steamId, Rank = snapshot.RankName, snapshot.Points }, transaction);
+				}
+
 				if (snapshot.RankName is not null && currentSeason)
 				{
-					await connection.ExecuteAsync($@"INSERT INTO `{tables.Ranks}` (`name`, `steam_id`, `rank`, `points`, `lastseen`)
-						VALUES (@Name, @SteamId, @Rank, @Points, CURRENT_TIMESTAMP)
-						{dialect.UpsertClause("`steam_id`")} `name` = @Name, `points` = @Points, `lastseen` = CURRENT_TIMESTAMP, `rank` = @Rank;",
-						new { snapshot.Name, SteamId = steamId, Rank = snapshot.RankName, snapshot.Points }, transaction);
+					int seasonPoints = snapshot.SeasonPoints ?? snapshot.Points;
+					await connection.ExecuteAsync($@"INSERT INTO `{tables.Ranks}` (`name`, `steam_id`, `rank`, `points`, `season_points`, `lastseen`)
+						VALUES (@Name, @SteamId, @Rank, @Points, @SeasonPoints, CURRENT_TIMESTAMP)
+						{dialect.UpsertClause("`steam_id`")} `name` = @Name, `points` = @Points, `season_points` = @SeasonPoints, `lastseen` = CURRENT_TIMESTAMP, `rank` = @Rank;",
+						new { snapshot.Name, SteamId = steamId, Rank = snapshot.RankName, snapshot.Points, SeasonPoints = seasonPoints }, transaction);
 
 					// The season row marks the player as part of this season and remembers their best points in it.
 					if (snapshot.Season is not null)
@@ -376,7 +425,7 @@ internal sealed class SqlPlayerStore
 						await connection.ExecuteAsync($@"INSERT INTO `{tables.Seasons}` (`season`, `steam_id`, `name`, `peak_points`)
 							VALUES (@Season, @SteamId, @Name, @Points)
 							{dialect.UpsertClause("`season`, `steam_id`")} `name` = @Name, `peak_points` = {dialect.Greatest}(`peak_points`, @Points);",
-							new { snapshot.Season, SteamId = steamId, snapshot.Name, snapshot.Points }, transaction);
+							new { snapshot.Season, SteamId = steamId, snapshot.Name, Points = seasonPoints }, transaction);
 					}
 				}
 
@@ -673,11 +722,13 @@ internal sealed class SqlPlayerStore
 
 	// ---------------------------------------------------------------- leaderboard
 
-	public async Task<(int Placement, int Total)> GetPlacementAndTotalAsync(ulong steamId)
+	/// <param name="allTime">By points, also when the leaderboard counts the season score.</param>
+	public async Task<(int Placement, int Total)> GetPlacementAndTotalAsync(ulong steamId, bool allTime = false)
 	{
+		string column = allTime ? "points" : scoreColumn;
 		await using DbConnection connection = await OpenAsync();
 		(long better, long total) = await connection.QuerySingleAsync<(long, long)>($@"SELECT
-				(SELECT COUNT(*) FROM `{tables.Ranks}` WHERE `points` > (SELECT `points` FROM `{tables.Ranks}` WHERE `steam_id` = @SteamId)),
+				(SELECT COUNT(*) FROM `{tables.Ranks}` WHERE `{column}` > (SELECT `{column}` FROM `{tables.Ranks}` WHERE `steam_id` = @SteamId)),
 				(SELECT COUNT(*) FROM `{tables.Ranks}`);",
 			new { SteamId = Id(steamId) });
 
@@ -692,7 +743,7 @@ internal sealed class SqlPlayerStore
 
 		await using DbConnection connection = await OpenAsync();
 		IEnumerable<(string SteamId, long Better)> rows = await connection.QueryAsync<(string, long)>($@"SELECT t.`steam_id`,
-				(SELECT COUNT(*) FROM `{tables.Ranks}` better WHERE better.`points` > t.`points`)
+				(SELECT COUNT(*) FROM `{tables.Ranks}` better WHERE better.`{scoreColumn}` > t.`{scoreColumn}`)
 			FROM `{tables.Ranks}` t
 			WHERE t.`steam_id` IN @SteamIds;",
 			new { SteamIds = steamIds.Select(Id).ToArray() });
@@ -706,14 +757,16 @@ internal sealed class SqlPlayerStore
 		return placements;
 	}
 
-	public async Task<List<TopEntry>> GetTopAsync(int count)
+	/// <param name="allTime">By points, also when the leaderboard counts the season score.</param>
+	public async Task<List<TopEntry>> GetTopAsync(int count, bool allTime = false)
 	{
+		string column = allTime ? "points" : scoreColumn;
 		await using DbConnection connection = await OpenAsync();
-		IEnumerable<(long Points, string Name, string Rank, string SteamId)> rows = await connection.QueryAsync<(long, string, string, string)>(
-			$"SELECT `points`, `name`, `rank`, `steam_id` FROM `{tables.Ranks}` ORDER BY `points` DESC LIMIT @Count;",
+		IEnumerable<(long Points, string Name, string Rank, string SteamId, long RankPoints)> rows = await connection.QueryAsync<(long, string, string, string, long)>(
+			$"SELECT COALESCE(`{column}`, 0), `name`, `rank`, `steam_id`, `points` FROM `{tables.Ranks}` ORDER BY `{column}` DESC LIMIT @Count;",
 			new { Count = count });
 
-		return rows.Select(ToTopEntry).ToList();
+		return rows.Select(row => ToTopEntry((row.Points, row.Name, row.Rank, row.SteamId)) with { RankPoints = (int)Math.Clamp(row.RankPoints, int.MinValue, int.MaxValue) }).ToList();
 	}
 
 	private static TopEntry ToTopEntry((long Points, string Name, string Rank, string SteamId) row)
@@ -742,7 +795,9 @@ internal sealed class SqlPlayerStore
 			$"SELECT `name`, `rank` FROM `{tables.Ranks}` WHERE `steam_id` = @SteamId;", parameters);
 		long total = await connection.ExecuteScalarAsync<long>($"SELECT COUNT(*) FROM `{tables.Ranks}`;");
 
-		return new ProfileRecord(steamId, name, rank, record, (int)Math.Min(total, int.MaxValue), await ReadSeasonResultsAsync(connection, steamId, seasons));
+		int allTime = scoreColumn == "points" ? record.Placement : (await GetPlacementAndTotalAsync(steamId, allTime: true)).Placement;
+
+		return new ProfileRecord(steamId, name, rank, record, (int)Math.Min(total, int.MaxValue), await ReadSeasonResultsAsync(connection, steamId, seasons), allTime);
 	}
 
 	// ---------------------------------------------------------------- seasons
@@ -765,10 +820,11 @@ internal sealed class SqlPlayerStore
 	/// Ends season <paramref name="from"/> and starts <paramref name="to"/>: stores everyone's final points and rank,
 	/// puts all points back to the start, and clears rank reward claims so rewards can be earned again. With
 	/// <paramref name="resetStats"/> it also stores everyone's stats, playtime and weapon kills for the season, then sets
-	/// them back to zero. Returns false when the stored season is no longer <paramref name="from"/>, such as when another
+	/// them back to zero. With <paramref name="keepRanks"/> points, ranks and claims stay, and only the season score is
+	/// stored and starts over. Returns false when the stored season is no longer <paramref name="from"/>, such as when another
 	/// server sharing the database ended it first; nothing is changed then.
 	/// </summary>
-	public async Task<bool> EndSeasonAsync(string from, string to, int startPoints, string startRank, bool resetStats = false)
+	public async Task<bool> EndSeasonAsync(string from, string to, int startPoints, string startRank, bool resetStats = false, bool keepRanks = false)
 	{
 		await using DbConnection connection = await OpenAsync();
 		await using DbTransaction transaction = await connection.BeginTransactionAsync();
@@ -782,14 +838,17 @@ internal sealed class SqlPlayerStore
 			return false;
 		}
 
+		// What the season is decided by: the points themselves, or the season score next to them.
+		string score = keepRanks ? "season_points" : "points";
+
 		// Players with points who did not play this season (such as everyone's points from before seasons) are kept too,
 		// so every reset can be undone from this table.
 		await connection.ExecuteAsync($@"{dialect.InsertIgnore} `{tables.Seasons}` (`season`, `steam_id`, `name`, `peak_points`, `points`, `rank`)
-			SELECT @From, `steam_id`, `name`, `points`, `points`, `rank` FROM `{tables.Ranks}` WHERE `points` <> @Start;", parameters, transaction);
+			SELECT @From, `steam_id`, `name`, `{score}`, `{score}`, `rank` FROM `{tables.Ranks}` WHERE `{score}` <> @Start;", parameters, transaction);
 
 		string season = $"`{tables.Seasons}`";
 		await connection.ExecuteAsync($@"UPDATE {season} SET
-				`points` = (SELECT r.`points` FROM `{tables.Ranks}` r WHERE r.`steam_id` = {season}.`steam_id`),
+				`points` = (SELECT r.`{score}` FROM `{tables.Ranks}` r WHERE r.`steam_id` = {season}.`steam_id`),
 				`rank` = (SELECT r.`rank` FROM `{tables.Ranks}` r WHERE r.`steam_id` = {season}.`steam_id`)
 			WHERE `season` = @From;", parameters, transaction);
 
@@ -797,7 +856,17 @@ internal sealed class SqlPlayerStore
 		await connection.ExecuteAsync($"DELETE FROM {season} WHERE `season` = @From AND `points` IS NULL;", parameters, transaction);
 		await connection.ExecuteAsync($"UPDATE {season} SET `peak_points` = `points` WHERE `season` = @From AND `points` > `peak_points`;", parameters, transaction);
 
-		await connection.ExecuteAsync($"UPDATE `{tables.Ranks}` SET `points` = @Start, `rank` = @Rank;", parameters, transaction);
+		// Written again for a season that ends a second time (after an undo), possibly with another setting.
+		await connection.ExecuteAsync($"DELETE FROM `{tables.SeasonsKept}` WHERE `season` = @From;", parameters, transaction);
+		if (keepRanks)
+		{
+			await connection.ExecuteAsync($"INSERT INTO `{tables.SeasonsKept}` (`season`) VALUES (@From);", parameters, transaction);
+			await connection.ExecuteAsync($"UPDATE `{tables.Ranks}` SET `season_points` = @Start;", parameters, transaction);
+			await transaction.CommitAsync();
+			return true;
+		}
+
+		await connection.ExecuteAsync($"UPDATE `{tables.Ranks}` SET `points` = @Start, `season_points` = @Start, `rank` = @Rank;", parameters, transaction);
 		await connection.ExecuteAsync($"DELETE FROM `{tables.Rewards}`;", transaction: transaction);
 
 		if (resetStats)
@@ -833,6 +902,17 @@ internal sealed class SqlPlayerStore
 	{
 		await using DbConnection connection = await OpenAsync();
 		return await IsSeasonArchivedAsync(connection, null, season);
+	}
+
+	private async Task<bool> KeptRanksAsync(DbConnection connection, DbTransaction? transaction, string season)
+		=> await connection.ExecuteScalarAsync<long?>(
+			$"SELECT 1 FROM `{tables.SeasonsKept}` WHERE `season` = @Season;", new { Season = season }, transaction) is not null;
+
+	/// <summary>True when season <paramref name="season"/> ended with "reset none": points and ranks went on.</summary>
+	public async Task<bool> SeasonKeptRanksAsync(string season)
+	{
+		await using DbConnection connection = await OpenAsync();
+		return await KeptRanksAsync(connection, null, season);
 	}
 
 	// Saved first, so a reset of everything can always be looked up (and undone) per season.

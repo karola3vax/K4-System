@@ -8,7 +8,7 @@ Command names are set in `commands` in `k4-system.jsonc`. These are the defaults
 | --- | --- |
 | Help and panel | `!k4` (`commands.main`, for example `["k4", "lvl"]`) |
 | Rank | `!rank`, `!myrank` |
-| Top list | `!top`, `!ranktop`, `!toplist` (add a number up to 25; default 5) |
+| Top list | `!top`, `!ranktop`, `!toplist` (add a number up to 25; default 5). `!top all`: all time, with [ranks that last](seasons.md#ranks-that-last) |
 | Rank list | `!ranks`, `!ranklist` |
 | Stats | `!stats`, `!mystats`, `!stat`, `!mystat`, `!statistic`, `!statistics` |
 | Playtime | `!time`, `!mytime`, `!playtime` |

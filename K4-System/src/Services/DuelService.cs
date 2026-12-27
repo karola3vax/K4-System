@@ -26,6 +26,11 @@ internal sealed class DuelService(PluginConfig config, PlayerRegistry players, R
 		public DateTime EndsUtc { get; } = endsUtc;
 		public int ChallengerKills { get; set; }
 		public int OpponentKills { get; set; }
+
+		/// <summary>The season the stakes were paid in, and the part of each stake that season score could not pay.</summary>
+		public string? Season { get; init; }
+		public int ChallengerUnpaid { get; init; }
+		public int OpponentUnpaid { get; init; }
 	}
 
 	/// <summary>Why a duel command did nothing: a language key and its arguments for the reply.</summary>
@@ -206,9 +211,12 @@ internal sealed class DuelService(PluginConfig config, PlayerRegistry players, R
 			return new Refusal("duel.error.no-points", []);
 		}
 
-		Hold(challenger, challenge.Stake);
-		Hold(opponent, challenge.Stake);
-		running.Add(new Duel(challenge, Settings.TargetKills, DateTime.UtcNow.AddMinutes(Settings.Minutes)));
+		running.Add(new Duel(challenge, Settings.TargetKills, DateTime.UtcNow.AddMinutes(Settings.Minutes))
+		{
+			Season = challenger.Season,
+			ChallengerUnpaid = ranks.DebitPoints(challenger, challenge.Stake),
+			OpponentUnpaid = ranks.DebitPoints(opponent, challenge.Stake)
+		});
 
 		foreach (K4Player reader in players.ValidHumans)
 			chat.Tell(reader.Controller, "duel.started-typed", challenge.ChallengerName, challenge.OpponentName, TypeName(reader, challenge.Type), challenge.Stake, Settings.TargetKills);
@@ -238,7 +246,16 @@ internal sealed class DuelService(PluginConfig config, PlayerRegistry players, R
 	private bool Involved(ulong steamId)
 		=> pending.Exists(challenge => challenge.Challenger == steamId || challenge.Opponent == steamId) || FindRunning(steamId) is not null;
 
-	private void Hold(K4Player player, int stake) => ranks.DebitPoints(player, stake);
+	/// <summary>
+	/// Pays a player from a duel. The season score does not get back a stake it never paid: it was too low, or the
+	/// stake was paid in a season that has ended since.
+	/// </summary>
+	private void PayOut(Duel duel, K4Player player, int amount, bool refresh)
+	{
+		int unpaid = player.Season != duel.Season ? duel.Terms.Stake
+			: player.SteamId == duel.Terms.Challenger ? duel.ChallengerUnpaid : duel.OpponentUnpaid;
+		ranks.CreditPoints(player, amount, refresh, unpaid);
+	}
 
 	private void TellBoth(Offer challenge, string key, params object[] args)
 	{
@@ -414,16 +431,16 @@ internal sealed class DuelService(PluginConfig config, PlayerRegistry players, R
 		switch (DuelRules.Decide(challenger is not null, duel.ChallengerKills, opponent is not null, duel.OpponentKills, duel.Target, over: true))
 		{
 			case 1:
-				Pay(challenger!, opponent, terms.ChallengerName, terms.OpponentName, pot, terms.Stake, duel.ChallengerKills, duel.OpponentKills, terms.Type, announce);
+				Pay(duel, challenger!, opponent, terms.ChallengerName, terms.OpponentName, pot, terms.Stake, duel.ChallengerKills, duel.OpponentKills, terms.Type, announce);
 				break;
 			case -1:
-				Pay(opponent!, challenger, terms.OpponentName, terms.ChallengerName, pot, terms.Stake, duel.OpponentKills, duel.ChallengerKills, terms.Type, announce);
+				Pay(duel, opponent!, challenger, terms.OpponentName, terms.ChallengerName, pot, terms.Stake, duel.OpponentKills, duel.ChallengerKills, terms.Type, announce);
 				break;
 			default:
 				if (challenger is null || opponent is null)
 					break;
-				ranks.CreditPoints(challenger, terms.Stake, refresh: announce);
-				ranks.CreditPoints(opponent, terms.Stake, refresh: announce);
+				PayOut(duel, challenger, terms.Stake, refresh: announce);
+				PayOut(duel, opponent, terms.Stake, refresh: announce);
 				if (!announce)
 					break;
 				chat.TellAll("duel.tie", terms.ChallengerName, terms.OpponentName, duel.ChallengerKills);
@@ -435,9 +452,9 @@ internal sealed class DuelService(PluginConfig config, PlayerRegistry players, R
 		}
 	}
 
-	private void Pay(K4Player winner, K4Player? loser, string winnerName, string loserName, int pot, int stake, int winnerKills, int loserKills, DuelType type, bool announce)
+	private void Pay(Duel duel, K4Player winner, K4Player? loser, string winnerName, string loserName, int pot, int stake, int winnerKills, int loserKills, DuelType type, bool announce)
 	{
-		ranks.CreditPoints(winner, pot, refresh: announce);
+		PayOut(duel, winner, pot, refresh: announce);
 		if (!announce)
 			return;
 
@@ -471,9 +488,9 @@ internal sealed class DuelService(PluginConfig config, PlayerRegistry players, R
 			(int toChallenger, int toOpponent) = Showdowns.UnloadRefund(challenger is not null, opponent is not null, duel.Terms.Stake);
 
 			if (challenger is not null)
-				ranks.CreditPoints(challenger, toChallenger, refresh: false);
+				PayOut(duel, challenger, toChallenger, refresh: false);
 			if (opponent is not null)
-				ranks.CreditPoints(opponent, toOpponent, refresh: false);
+				PayOut(duel, opponent, toOpponent, refresh: false);
 		}
 
 		running.Clear();

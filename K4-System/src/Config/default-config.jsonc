@@ -133,7 +133,7 @@
   "seasons": {
     "length-days": 0, // 0: a calendar month, from the 1st. Or the days a season runs, such as 7, 14 or 30
     "start-date": "", // With length-days: the day the day seasons start, such as "2026-12-15"; the running season continues until then. Empty: from the current season's start
-    "reset": "points" // "points": points, ranks and rank rewards start over. "all": stats, playtime and weapon kills too (each season's are saved first; achievements still count all seasons)
+    "reset": "points" // "points": points, ranks and rank rewards start over. "all": stats, playtime and weapon kills too (each season's are saved first; achievements still count all seasons). "none": points and ranks stay forever; only a separate season score starts over
   },
 
   // "Wanted": a player on a long kill streak gets a bounty, and the enemy who ends it gets bonus points.

@@ -16,6 +16,7 @@ using K4System.Missions;
 /// <param name="Showcase">The achievements shown on the profile, comma separated; null when unchanged.</param>
 /// <param name="Toasts">The panel pop-up setting; null when unchanged.</param>
 /// <param name="PointMessages">The point chat message setting (!togglepointmsg); null when unchanged.</param>
+/// <param name="SeasonPoints">The season score when it is separate from the points (seasons.reset "none"); null: the same as the points.</param>
 internal sealed record PlayerSnapshot(
 	ulong SteamId,
 	string Name,
@@ -31,7 +32,8 @@ internal sealed record PlayerSnapshot(
 	IReadOnlyDictionary<string, int>? WeaponKills = null,
 	string? Showcase = null,
 	int? Toasts = null,
-	bool? PointMessages = null)
+	bool? PointMessages = null,
+	int? SeasonPoints = null)
 {
 	/// <summary>A newer snapshot replaces an older one but must not lose a pending personal reset, new achievements,
 	/// changed weapon totals, a changed showcase, or a changed setting.</summary>
@@ -63,7 +65,8 @@ internal sealed record PlayerSnapshot(
 }
 
 /// <summary>A player's stored data, as loaded on connect.</summary>
-/// <param name="Placement">Leaderboard position, starting at 1.</param>
+/// <param name="Placement">Leaderboard position, starting at 1: by season score when it is separate, else by points.</param>
+/// <param name="SeasonPoints">The stored season score; only meaningful with seasons.reset "none".</param>
 /// <param name="Achievements">Keys of the achievements the player has unlocked.</param>
 /// <param name="Season">The season stored in the database when the player was loaded; null when seasons are off.</param>
 /// <param name="WeaponKills">Kills per weapon, by kill-event name such as "ak47".</param>
@@ -83,10 +86,12 @@ internal sealed record PlayerRecord(
 	IReadOnlyList<string>? Showcase = null,
 	int Toasts = 1,
 	bool PointMessages = true,
-	int[]? ArchivedCounters = null);
+	int[]? ArchivedCounters = null,
+	int SeasonPoints = 0);
 
 /// <param name="SteamId">0 when unknown; the panel then cannot open the player's profile.</param>
-internal sealed record TopEntry(int Points, string Name, string Rank, ulong SteamId = 0);
+/// <param name="RankPoints">The points the rank comes from, when Points is a season score.</param>
+internal sealed record TopEntry(int Points, string Name, string Rank, ulong SteamId = 0, int? RankPoints = null);
 
 /// <summary>A player's result in a finished season.</summary>
 /// <param name="Season">The season id, the date it started.</param>
@@ -96,7 +101,7 @@ internal sealed record TopEntry(int Points, string Name, string Rank, ulong Stea
 internal sealed record SeasonResult(string Season, int Points, string Rank, int PeakPoints, int Placement, int Players);
 
 /// <summary>Another player's stored profile, read without creating rows for them.</summary>
-internal sealed record ProfileRecord(ulong SteamId, string Name, string Rank, PlayerRecord Record, int Total, IReadOnlyList<SeasonResult> Seasons);
+internal sealed record ProfileRecord(ulong SteamId, string Name, string Rank, PlayerRecord Record, int Total, IReadOnlyList<SeasonResult> Seasons, int AllTimePlacement);
 
 internal sealed record StoredReward(string RewardId, string RankName);
 

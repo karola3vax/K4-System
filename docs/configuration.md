@@ -16,7 +16,7 @@ All settings live in one commented file, `configs/plugins/K4-System/k4-system.js
 | `anti-farm` | No points between players on the same connection, and less for killing the same player over and over |
 | `events` | Scheduled points events, such as 2× points on weekend evenings |
 | `missions` | Time zone, rewards per difficulty, streak bonus, rerolls per day, bots, and map rules |
-| `seasons` | How long a [season](seasons.md) runs (a month or a number of days, from a start date) and what its end resets (points, or everything) |
+| `seasons` | How long a [season](seasons.md) runs (a month or a number of days, from a start date) and what its end resets (points, everything, or only a separate season score) |
 | `bounty` | The wanted kill streak, the bounty reward, and the survivor bonus |
 | `duels` | Duel stakes, types, kill target, time limit, cooldown, how long a challenge waits, and the same-connection block |
 | `panorama` | The clickable panel, its rank icons (competitive, wingman, or text), and how players get messages: pop-ups, chat or both, and whether they may choose |

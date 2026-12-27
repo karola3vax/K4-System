@@ -16,6 +16,31 @@ public sealed class RankState
 
 	public int Points { get; set; }
 
+	/// <summary>Points earned this season. Only used with seasons.reset "none", where <see cref="Points"/> never start over.</summary>
+	public int SeasonPoints { get; set; }
+
+	/// <summary>Adds to the points and the season score. Each stops at zero on its own.</summary>
+	internal void AddPoints(int amount)
+	{
+		Points = Domain.PointMath.AddToStored(Points, amount);
+		SeasonPoints = Domain.PointMath.AddToStored(SeasonPoints, amount);
+	}
+
+	/// <summary>Takes a stake. Returns the part the season score was too low to pay.</summary>
+	internal int PayStake(int amount)
+	{
+		int unpaid = Math.Max(0, amount - SeasonPoints);
+		AddPoints(-amount);
+		return unpaid;
+	}
+
+	/// <summary>Adds held points; <paramref name="notForSeason"/> is the part the season score never paid and does not get back.</summary>
+	internal void Receive(int amount, int notForSeason)
+	{
+		Points = Domain.PointMath.AddToStored(Points, amount);
+		SeasonPoints = Domain.PointMath.AddToStored(SeasonPoints, Math.Max(0, amount - notForSeason));
+	}
+
 	public RankDefinition Rank { get; set; }
 
 	/// <summary>Set at round start; round win and loss points need a full round on one team.</summary>

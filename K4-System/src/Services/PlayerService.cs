@@ -175,7 +175,7 @@ internal sealed class PlayerService(
 
 		DateTime now = DateTime.UtcNow;
 
-		player.Rank = ranks is null ? null : new RankState(record.Points, ranks.ResolveRank(player, record.Points), record.Placement);
+		player.Rank = ranks is null ? null : new RankState(record.Points, ranks.ResolveRank(player, record.Points), record.Placement) { SeasonPoints = record.SeasonPoints };
 		player.Stats = General.Modules.Stats ? new StatCounters(record.Stats) : null;
 		player.Playtime = General.Modules.Playtime ? new PlaytimeCounters(record.Playtime, now) : null;
 		player.ArchivedCounters = record.ArchivedCounters is { } archived && archived.Any(value => value != 0) ? archived : null;
@@ -309,7 +309,8 @@ internal sealed class PlayerService(
 			player.Profile?.TakeUnsavedKills(),
 			player.Profile?.TakeUnsavedShowcase(),
 			player.UnsavedToasts,
-			player.UnsavedPointMessages);
+			player.UnsavedPointMessages,
+			config.HasSeasonScore ? player.Rank?.SeasonPoints : null);
 
 		// Changed settings go with this save; the save queue keeps them until they are written, like the showcase.
 		player.UnsavedToasts = null;

@@ -1,3 +1,10 @@
+-- 2026.12.28 - V8.3.0
+
+- feat: Ranks that last. With `"reset": "none"` in the `seasons` section, players keep their points and rank when a season ends, and a separate season score starts over instead. A new season is a new race, and a Global Elite stays Global Elite
+- feat: With it, the Leaderboard has the running season, every past season, and an "All time" list one step before the running season. `!top` shows the season and `!top all` all time; `!rank` and `!profile` show both. The #1, #2, #3 tags follow the season. New texts in all 36 languages
+- setup: Nothing changes unless you turn it on. Points from seasons that already ended are not added back; all-time counts from the points players have now. The score of the running season continues. See docs/seasons.md
+- setup: Update every server sharing a database to 8.3.0, and give them the same `seasons` settings, before you use `"none"`. No Workshop addon update is needed
+
 -- 2026.12.02 - V8.2.2
 
 - fix: A server set to `"reset": "all"` no longer clears its online players' stats when another server sharing the database ended the season with `"points"`. Only a season whose stats were really saved and reset clears them

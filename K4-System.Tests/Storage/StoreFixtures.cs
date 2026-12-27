@@ -19,8 +19,8 @@ public abstract class TestDatabase : IAsyncDisposable
 
 	internal abstract SqlDialect Dialect { get; }
 
-	internal SqlPlayerStore CreateStore(bool levelRanks = false)
-		=> new(Dialect, Tables, levelRanks, NullLogger.Instance);
+	internal SqlPlayerStore CreateStore(bool levelRanks = false, bool seasonScore = false)
+		=> new(Dialect, Tables, levelRanks, NullLogger.Instance, seasonScore);
 
 	public async Task<DbConnection> OpenAsync()
 	{

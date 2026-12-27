@@ -26,6 +26,7 @@ internal sealed record TableNames(string Prefix, string LevelRanks)
 	public string Settings => $"{Prefix}k4settings";
 	public string SeasonStats => $"{Prefix}k4seasonstats";
 	public string SeasonWeapons => $"{Prefix}k4seasonweapons";
+	public string SeasonsKept => $"{Prefix}k4seasonskept";
 }
 
 /// <summary>
@@ -69,6 +70,9 @@ internal abstract class SqlDialect
 	public abstract string LevelRanksOlderThanDays { get; }
 
 	public abstract IEnumerable<string> CreateTables(TableNames tables);
+
+	/// <summary>The season score next to the points. Null until K4 fills it with the points (also for rows an older version adds).</summary>
+	public string AddSeasonPointsColumn(string table) => $"ALTER TABLE `{table}` ADD COLUMN `season_points` INT NULL;";
 
 	/// <summary>The counter columns of k4seasonstats: every k4stats column, then every k4times column (the names do not overlap).</summary>
 	public static IReadOnlyList<string> SeasonCounterColumns { get; } = [.. Players.StatColumns.Names, .. Players.PlaytimeColumns.Names];
@@ -242,6 +246,11 @@ internal sealed class MySqlDialect(string connectionString, string databaseName)
 			`steam_id` VARCHAR(32) COLLATE 'utf8mb4_unicode_ci' NOT NULL,
 {seasonCounters},
 			PRIMARY KEY (`season`, `steam_id`)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";
+
+		// Seasons that ended with "reset none": points and ranks went on, so a late save from one still counts.
+		yield return $@"CREATE TABLE IF NOT EXISTS `{tables.SeasonsKept}` (
+			`season` CHAR(10) COLLATE 'utf8mb4_unicode_ci' PRIMARY KEY NOT NULL
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";
 
 		yield return $@"CREATE TABLE IF NOT EXISTS `{tables.SeasonWeapons}` (
@@ -468,6 +477,11 @@ internal sealed class SqliteDialect(string filePath) : SqlDialect
 			`steam_id` TEXT NOT NULL,
 {seasonCounters},
 			PRIMARY KEY (`season`, `steam_id`)
+		);";
+
+		// Seasons that ended with "reset none": points and ranks went on, so a late save from one still counts.
+		yield return $@"CREATE TABLE IF NOT EXISTS `{tables.SeasonsKept}` (
+			`season` TEXT PRIMARY KEY NOT NULL
 		);";
 
 		yield return $@"CREATE TABLE IF NOT EXISTS `{tables.SeasonWeapons}` (

@@ -314,9 +314,9 @@ internal static partial class ConfigValidator
 		seasons.StartDate = start;
 
 		string reset = seasons.Reset?.Trim().ToLowerInvariant() ?? "";
-		if (reset is not (SeasonSettings.ResetPoints or SeasonSettings.ResetAll))
+		if (reset is not (SeasonSettings.ResetPoints or SeasonSettings.ResetAll or SeasonSettings.ResetNone))
 		{
-			warnings.Add($"seasons.reset '{seasons.Reset}' is invalid. Use \"points\" or \"all\". Using points.");
+			warnings.Add($"seasons.reset '{seasons.Reset}' is invalid. Use \"points\", \"all\" or \"none\". Using points.");
 			reset = SeasonSettings.ResetPoints;
 		}
 		seasons.Reset = reset;

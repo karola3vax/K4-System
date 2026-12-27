@@ -35,6 +35,9 @@ internal sealed class SeasonService(
 	// Ended seasons whose stats were archived ("reset all", on whichever server ended them).
 	private readonly HashSet<string> statsReset = new(StringComparer.Ordinal);
 
+	// Ended seasons that kept points and ranks ("reset none", on whichever server ended them).
+	private readonly HashSet<string> ranksKept = new(StringComparer.Ordinal);
+
 	/// <summary>The season this server plays in; null until the database answered.</summary>
 	public string? Current { get; private set; }
 
@@ -76,7 +79,8 @@ internal sealed class SeasonService(
 				if (stored is not null && stored != current)
 				{
 					bool archived = await store.IsSeasonArchivedAsync(current);
-					gameThread.Post(() => Adopt(stored, announce: true, archived ? current : null));
+					bool kept = await store.SeasonKeptRanksAsync(current);
+					gameThread.Post(() => Adopt(stored, announce: true, archived ? current : null, kept ? current : null));
 				}
 			}
 			finally
@@ -113,8 +117,10 @@ internal sealed class SeasonService(
 				if (!await saved)
 					logger.LogWarning("Some players could not be saved before season {Season} ended; their final points may be a few minutes old.", from);
 
-				bool ended = await store.EndSeasonAsync(from, to, config.Ranks.StartPoints, ranks.Ladder.None.Name, config.Seasons.ResetsStats);
-				if (ended)
+				bool ended = await store.EndSeasonAsync(from, to, config.Ranks.StartPoints, ranks.Ladder.None.Name, config.Seasons.ResetsStats, config.Seasons.KeepsRanks);
+				if (ended && config.Seasons.KeepsRanks)
+					logger.LogInformation("Season {Season} ended ({Reason}). Season {Next} started: the season leaderboard starts over; points and ranks stay.", from, why, to);
+				else if (ended)
 				{
 					logger.LogInformation("Season {Season} ended ({Reason}). Season {Next} started and all points are back to {Start}{Stats}.", from, why, to, config.Ranks.StartPoints,
 						config.Seasons.ResetsStats ? "; stats, playtime and weapon kills are back to zero (the old ones are in k4seasonstats)" : "");
@@ -122,7 +128,8 @@ internal sealed class SeasonService(
 
 				string season = await store.GetSeasonAsync() ?? to;
 				bool archived = await store.IsSeasonArchivedAsync(from);
-				gameThread.Post(() => Adopt(season, announce: true, archived ? from : null));
+				bool kept = await store.SeasonKeptRanksAsync(from);
+				gameThread.Post(() => Adopt(season, announce: true, archived ? from : null, kept ? from : null));
 			}
 			finally
 			{
@@ -131,12 +138,14 @@ internal sealed class SeasonService(
 		}, $"Ending season {from}");
 	}
 
-	private void Adopt(string season, bool announce, string? archivedSeason = null)
+	private void Adopt(string season, bool announce, string? archivedSeason = null, string? keptSeason = null)
 	{
 		bool changed = Current is not null && Current != season;
 		Current = season;
 		if (archivedSeason is not null)
 			statsReset.Add(archivedSeason);
+		if (keptSeason is not null)
+			ranksKept.Add(keptSeason);
 
 		foreach (K4Player player in players.All.ToArray())
 			Join(player);
@@ -147,9 +156,9 @@ internal sealed class SeasonService(
 		foreach (K4Player player in players.ValidHumans)
 		{
 			string name = SeasonClock.Name(season, player.Controller.GetLanguage(), Length);
-			bool all = archivedSeason is not null;
-			chat.Tell(player.Controller, all ? "season.started-all" : "season.started", name, config.Ranks.StartPoints);
-			hud.Hud?.Toast(player, new Toast(chat.For(player.Controller, "hud.toast.season"), chat.For(player.Controller, all ? "hud.toast.season-text-all" : "hud.toast.season-text", name),
+			string kind = keptSeason is not null ? "-keep" : archivedSeason is not null ? "-all" : "";
+			chat.Tell(player.Controller, "season.started" + kind, name, config.Ranks.StartPoints);
+			hud.Hud?.Toast(player, new Toast(chat.For(player.Controller, "hud.toast.season"), chat.For(player.Controller, "hud.toast.season-text" + kind, name),
 				"", "ic-trophy", ToastColor.Gold, ToastLength.Long));
 		}
 
@@ -176,6 +185,11 @@ internal sealed class SeasonService(
 		if (!reset)
 			return;
 
+		player.Rank.SeasonPoints = config.Ranks.StartPoints;
+		// The database decides here too: points and ranks go on when the season ended with "reset none".
+		if (ranksKept.Contains(ended!))
+			return;
+
 		player.Rank.Points = config.Ranks.StartPoints;
 		player.Rank.RoundPoints = 0;
 		player.Rank.RoundReasons.Clear();
@@ -198,7 +212,7 @@ internal sealed class SeasonService(
 
 		string name = SeasonClock.Name(current, player.Controller.GetLanguage(), Length);
 		string left = TimeLeft(player.Controller, current);
-		chat.Tell(player.Controller, config.Seasons.ResetsStats ? "season.ending-all" : "season.ending", name, left);
+		chat.Tell(player.Controller, config.Seasons.KeepsRanks ? "season.ending-keep" : config.Seasons.ResetsStats ? "season.ending-all" : "season.ending", name, left);
 
 		int placement = player.Rank?.TopPlacement ?? 0;
 		hud.Hud?.Toast(player, new Toast(chat.For(player.Controller, "toast.season-ending"), chat.For(player.Controller, "toast.season-ending-text", name, left),
