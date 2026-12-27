@@ -16,7 +16,7 @@ using K4System.Missions;
 /// <param name="Showcase">The achievements shown on the profile, comma separated; null when unchanged.</param>
 /// <param name="Toasts">The panel pop-up setting; null when unchanged.</param>
 /// <param name="PointMessages">The point chat message setting (!togglepointmsg); null when unchanged.</param>
-/// <param name="SeasonPoints">The season score when it is separate from the points (seasons.reset "none"); null: the same as the points.</param>
+/// <param name="SeasonPoints">The season score; null: the same as the points.</param>
 internal sealed record PlayerSnapshot(
 	ulong SteamId,
 	string Name,

@@ -16,6 +16,12 @@ internal sealed class SqlPlayerStore
 {
 	private const int SchemaVersion = 4;
 
+	/// <summary>The k4schema row that says the season scores are in use and must not be taken from the points again.</summary>
+	private const int SeasonScoreMarker = 2;
+
+	/// <summary>A large ranks table can take longer than the usual 30 seconds to change.</summary>
+	private const int MigrationTimeoutSeconds = 600;
+
 	private readonly SqlDialect dialect;
 	private readonly TableNames tables;
 	private readonly bool levelRanks;
@@ -194,7 +200,7 @@ internal sealed class SqlPlayerStore
 		{
 			try
 			{
-				await connection.ExecuteAsync(dialect.AddSeasonPointsColumn(tables.Ranks));
+				await connection.ExecuteAsync(dialect.AddSeasonPointsColumn(tables.Ranks), commandTimeout: MigrationTimeoutSeconds);
 			}
 			catch (Exception ex) when (dialect.IsDuplicateColumn(ex))
 			{
@@ -202,7 +208,22 @@ internal sealed class SqlPlayerStore
 			}
 		}
 
-		await connection.ExecuteAsync($"UPDATE `{tables.Ranks}` SET `season_points` = `points` WHERE `season_points` IS NULL;");
+		await connection.ExecuteAsync($"UPDATE `{tables.Ranks}` SET `season_points` = `points` WHERE `season_points` IS NULL;", commandTimeout: MigrationTimeoutSeconds);
+
+		if (scoreColumn != "points")
+			await StartSeasonScoreAsync(connection);
+	}
+
+	// Older versions change the points without the season score. So the first start with "reset none" takes the score from
+	// the points once; the marker keeps later starts, and a while with another setting, from doing it again.
+	private async Task StartSeasonScoreAsync(DbConnection connection)
+	{
+		await using DbTransaction transaction = await connection.BeginTransactionAsync();
+		int first = await connection.ExecuteAsync(
+			$"{dialect.InsertIgnore} `{tables.Schema}` (`id`, `version`) VALUES ({SeasonScoreMarker}, 1);", transaction: transaction);
+		if (first > 0)
+			await connection.ExecuteAsync($"UPDATE `{tables.Ranks}` SET `season_points` = `points`;", transaction: transaction, commandTimeout: MigrationTimeoutSeconds);
+		await transaction.CommitAsync();
 	}
 
 	// 5.1: rewards remember whether their command ran. Claims from before 5.1 count as completed.
@@ -867,6 +888,8 @@ internal sealed class SqlPlayerStore
 		}
 
 		await connection.ExecuteAsync($"UPDATE `{tables.Ranks}` SET `points` = @Start, `season_points` = @Start, `rank` = @Rank;", parameters, transaction);
+		// Points and score are the same again, so a later switch to "reset none" starts from the points.
+		await connection.ExecuteAsync($"DELETE FROM `{tables.Schema}` WHERE `id` = {SeasonScoreMarker};", transaction: transaction);
 		await connection.ExecuteAsync($"DELETE FROM `{tables.Rewards}`;", transaction: transaction);
 
 		if (resetStats)
@@ -913,6 +936,13 @@ internal sealed class SqlPlayerStore
 	{
 		await using DbConnection connection = await OpenAsync();
 		return await KeptRanksAsync(connection, null, season);
+	}
+
+	/// <summary>Every season that ended with "reset none".</summary>
+	public async Task<List<string>> GetKeptSeasonsAsync()
+	{
+		await using DbConnection connection = await OpenAsync();
+		return (await connection.QueryAsync<string>($"SELECT `season` FROM `{tables.SeasonsKept}`;")).ToList();
 	}
 
 	// Saved first, so a reset of everything can always be looked up (and undone) per season.

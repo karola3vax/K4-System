@@ -53,7 +53,13 @@ internal sealed class SeasonService(
 		{
 			await storageReady;
 			string season = await store.EnsureSeasonAsync(SeasonClock.CurrentId(DateTime.UtcNow, zone, Length));
-			gameThread.Post(() => Adopt(season, announce: false));
+			// A player who loaded just before another server ended a season must not lose points that season kept.
+			List<string> kept = await store.GetKeptSeasonsAsync();
+			gameThread.Post(() =>
+			{
+				ranksKept.UnionWith(kept);
+				Adopt(season, announce: false);
+			});
 		}, "Reading the current season");
 	}
 

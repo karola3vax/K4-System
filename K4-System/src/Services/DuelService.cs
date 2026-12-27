@@ -247,14 +247,15 @@ internal sealed class DuelService(PluginConfig config, PlayerRegistry players, R
 		=> pending.Exists(challenge => challenge.Challenger == steamId || challenge.Opponent == steamId) || FindRunning(steamId) is not null;
 
 	/// <summary>
-	/// Pays a player from a duel. The season score does not get back a stake it never paid: it was too low, or the
-	/// stake was paid in a season that has ended since.
+	/// Pays a player from a duel. The season score only gets what the season scores paid in: less when one was too low
+	/// for the stake, and nothing when that season has ended since.
 	/// </summary>
 	private void PayOut(Duel duel, K4Player player, int amount, bool refresh)
 	{
-		int unpaid = player.Season != duel.Season ? duel.Terms.Stake
-			: player.SteamId == duel.Terms.Challenger ? duel.ChallengerUnpaid : duel.OpponentUnpaid;
-		ranks.CreditPoints(player, amount, refresh, unpaid);
+		bool challenger = player.SteamId == duel.Terms.Challenger;
+		int own = challenger ? duel.ChallengerUnpaid : duel.OpponentUnpaid;
+		int other = challenger ? duel.OpponentUnpaid : duel.ChallengerUnpaid;
+		ranks.CreditPoints(player, amount, refresh, DuelRules.NotForSeason(amount, duel.Terms.Stake, own, other, player.Season == duel.Season));
 	}
 
 	private void TellBoth(Offer challenge, string key, params object[] args)

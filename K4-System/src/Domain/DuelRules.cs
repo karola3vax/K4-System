@@ -5,6 +5,10 @@ using K4System.Missions;
 /// <summary>Duel rules that need no game objects: which kills count, when a duel is over, and which types a map offers.</summary>
 internal static class DuelRules
 {
+	/// <summary>The part of a payout the season score does not get. More than one stake means the player won both.</summary>
+	public static int NotForSeason(int amount, int stake, int ownUnpaid, int otherUnpaid, bool sameSeason)
+		=> !sameSeason ? amount : amount > stake ? ownUnpaid + otherUnpaid : ownUnpaid;
+
 	/// <summary>Every type in panel order, as written in k4-system.jsonc and in "!duel &lt;player&gt; &lt;points&gt; [type]".</summary>
 	public static readonly string[] TypeNames = [.. Enum.GetValues<DuelType>().Select(Name)];
 

@@ -68,6 +68,7 @@ public sealed class LastingRankStorageTests
 		Assert.Equal([("Bob", 400), ("Alice", 100)], top.Select(entry => (entry.Name, entry.Points)));
 		Assert.Equal(new SeasonResult(November, 100, "Global Elite", 100, 2, 2), Assert.Single(await store.GetPlayerSeasonsAsync(Alice, 5)));
 		Assert.True(await store.SeasonKeptRanksAsync(November));
+		Assert.Equal([November], await store.GetKeptSeasonsAsync());
 		Assert.False(await store.SeasonKeptRanksAsync(December));
 	}
 
@@ -137,5 +138,26 @@ public sealed class LastingRankStorageTests
 		await store.InitializeAsync();
 		Assert.Equal(5, (await store.LoadOrCreateAsync(Alice, "Alice", "None", 0))!.SeasonPoints);
 		Assert.Equal(60, (await store.LoadOrCreateAsync(76561198000000004, "Dave", "None", 0))!.SeasonPoints);
+	}
+
+	// An 8.2 server ended the season after the upgrade: points went to 0, the unused score did not.
+	[Theory, MemberData(nameof(SqlPlayerStoreTests.Databases), MemberType = typeof(SqlPlayerStoreTests))]
+	public async Task The_first_start_takes_the_score_from_the_points_and_later_ones_do_not(string kind)
+	{
+		await using TestDatabase db = Create(kind);
+		SqlPlayerStore points = db.CreateStore();
+		await points.InitializeAsync();
+		await points.LoadOrCreateAsync(Alice, "Alice", "None", 0);
+		await db.ExecuteAsync($"UPDATE `{db.Tables.Ranks}` SET `points` = 10, `season_points` = 800");
+
+		SqlPlayerStore none = db.CreateStore(seasonScore: true);
+		await none.InitializeAsync();
+		Assert.Equal(10, (await none.LoadOrCreateAsync(Alice, "Alice", "None", 0))!.SeasonPoints);
+
+		// A while with another setting, then back: the score is kept.
+		await db.ExecuteAsync($"UPDATE `{db.Tables.Ranks}` SET `points` = 900, `season_points` = 25");
+		await points.InitializeAsync();
+		await none.InitializeAsync();
+		Assert.Equal(25, (await none.LoadOrCreateAsync(Alice, "Alice", "None", 0))!.SeasonPoints);
 	}
 }

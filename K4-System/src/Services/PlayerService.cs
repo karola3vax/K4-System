@@ -310,7 +310,7 @@ internal sealed class PlayerService(
 			player.Profile?.TakeUnsavedShowcase(),
 			player.UnsavedToasts,
 			player.UnsavedPointMessages,
-			config.HasSeasonScore ? player.Rank?.SeasonPoints : null);
+			player.Rank?.SeasonPoints);
 
 		// Changed settings go with this save; the save queue keeps them until they are written, like the showcase.
 		player.UnsavedToasts = null;

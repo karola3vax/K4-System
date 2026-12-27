@@ -32,6 +32,14 @@ public class SeasonScoreTests
 		Assert.Equal(5000 - stake + payout, state.Points);
 	}
 
+	[Theory]
+	[InlineData(200, 100, 100, true, 200)] // neither season score could pay: a win creates none
+	[InlineData(200, 0, 60, true, 60)]
+	[InlineData(100, 30, 60, true, 30)] // a tie returns only the own stake
+	[InlineData(200, 0, 0, false, 200)] // the season ended meanwhile
+	public void A_duel_moves_only_season_points_that_were_paid(int amount, int own, int other, bool sameSeason, int expected)
+		=> Assert.Equal(expected, K4System.Domain.DuelRules.NotForSeason(amount, 100, own, other, sameSeason));
+
 	[Fact]
 	public void It_needs_the_setting_and_the_season_and_rank_modules()
 	{

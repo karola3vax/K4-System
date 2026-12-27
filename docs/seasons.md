@@ -70,12 +70,12 @@ With this, a season end takes nothing away from a player's total. Every player h
 - **Points**, over all seasons. They decide the rank and its rewards, and never start over.
 - **Season score**, the points earned this season. It decides the season leaderboard and goes back to `ranks.start-points` when a new season starts.
 
-Kills, missions, duels and everything else that gives or takes points counts for both. Neither goes below zero.
+Kills, missions, duels and everything else that gives or takes points counts for both. Neither goes below zero. A duel only moves season points the players have: with a season score of 0, a stake counts for the total alone.
 
 | Where | What it shows |
 | --- | --- |
 | Leaderboard tab | The running season first. One step newer is "All time", one step older the past seasons |
-| Home tab | The rank and total points, and the season's top players |
+| Home and Profile tabs | The rank and total points, with the season position (`#12`); Home also has the season's top players |
 | `!top`, `!top all` | The season, and all time (in chat, when the panel is off) |
 | `!rank`, `!profile` in chat | Total points with the all-time position, and the season score with the season position |
 | `!rank` with `commands.rank-to-everyone` | Total points and the all-time position |
